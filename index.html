@@ -462,10 +462,17 @@
      under the Account + period row (same compact setting). */
   .pdf-cat-row{margin-bottom:8px}
   .pdf-cat-row .acct-select{width:100%;max-width:none;min-height:34px;font-size:13.5px;padding:3px 5px;border-radius:8px}
-  /* PDF Report preview — Category and Second Category dropdowns side
-     by side in ONE row (the .pdf-cat-row above is their shared row) */
+  /* PDF Report preview — the Second Category dropdown alone in its
+     row (the .pdf-cat-row above is its row): the single select flexes
+     to the row's full width */
   .pdf-cat2-row{display:flex;gap:8px}
   .pdf-cat2-row .acct-select{flex:1 1 0;width:auto;min-width:0}
+  /* Monthly — Second Category filter row: the dropdown alone in its
+     row, full width, directly under the Account + period row and
+     above the summary card (same compact setting as the PDF
+     Report's Second Category row). */
+  .month-cat2-row{display:flex;gap:8px;margin-bottom:8px}
+  .month-cat2-row .acct-select{flex:1 1 0;width:auto;min-width:0;max-width:none;min-height:34px;font-size:13.5px;padding:3px 5px;border-radius:8px}
   /* Charts Report screen — the Report header sits almost flush
      above the controls below it (the gap the user circled) */
   .sub-head.report-head{padding:2px 0 1px}
@@ -2058,6 +2065,7 @@
     monthCursor: todayKey().slice(0,7),
     yearCursor: new Date().getFullYear(),
     monthAccount: "All",
+    monthSecondCat: "all",
     monthMode: "month",
     monthYear: new Date().getFullYear(),
     monthLedger: "",
@@ -2119,7 +2127,6 @@
     pdfTo: "",
     pdfHeading: "",
     pdfAccount: "All",
-    pdfCategory: "all",
     pdfSecondCat: "all",
     pdfBack: "monthly",
     pdfGenerated: "",
@@ -2718,15 +2725,36 @@
     else if(mode === "range"){ firstKey = rangeOn ? state.monthRangeFrom : ""; emptyMsg = rangeOn ? "No entries in this date range." : "No entries yet."; }
     else { firstKey = state.monthCursor + "-01"; emptyMsg = "No entries this month."; }
     var cf = monthBalanceBefore(firstKey, acct, led);
-    var monthEntries = entries.filter(function(e){
+    /* Second Category filter (state.monthSecondCat): "all" (the
+       default, no filtering) or one of the free-form second-category
+       values used in the active ledger's entries — the same values
+       the PDF Report's dropdown offers. A stored pick that is no
+       longer used falls back to "all". */
+    var scValues = pdfSecondCatValues(led);
+    if(state.monthSecondCat !== "all" && scValues.indexOf(state.monthSecondCat) === -1) state.monthSecondCat = "all";
+    var scKey = state.monthSecondCat !== "all" ? state.monthSecondCat.trim().toLowerCase() : "";
+    /* Full period entries: the C/F and the Balance are always built
+       from these, whether or not a Second Category is picked. */
+    var periodEntries = entries.filter(function(e){
       if(acct !== "All" && e.account !== acct) return false;
       if(led && (e.ledger || "") !== led) return false;
       if(mode === "year") return e.date.slice(0,4) === String(state.monthYear);
       if(mode === "range") return rangeOn ? (e.date >= state.monthRangeFrom && e.date <= state.monthRangeTo) : true;
       return e.date.slice(0,7) === state.monthCursor;
     });
+    /* The entries actually shown in the day cards and summed in
+       Total Income / Total Expense: with no Second Category picked,
+       the period entries exactly as before; with one picked, every
+       entry carrying that second category across ALL dates — the
+       period selector does not restrict it (account and ledger
+       still apply), exactly like the PDF Report's filter. */
+    var monthEntries = scKey ? entries.filter(function(e){
+      if(acct !== "All" && e.account !== acct) return false;
+      if(led && (e.ledger || "") !== led) return false;
+      return String(e.secondCat || "").trim().toLowerCase() === scKey;
+    }) : periodEntries;
     var incTotal = sumType(monthEntries,"income"), expTotal = sumType(monthEntries,"expense");
-    var balance = cf + incTotal - expTotal;
+    var balance = cf + sumType(periodEntries,"income") - sumType(periodEntries,"expense");
     var rangeLabel = rangeOn ? (keyToDisplay(state.monthRangeFrom) + " – " + keyToDisplay(state.monthRangeTo)) : "All entries";
     var calSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10zM5 8V6h14v2H5z"/></svg>';
     /* Period tabs — Month / Year / Date range segmented pill with the
@@ -2760,6 +2788,11 @@
     html += '<div class="sel-row">' +
       '<select class="acct-select" id="monthAcctSel" aria-label="Account filter">'+accountOptionsHTML(acct)+'</select>' +
       periodBlock + '</div>';
+    /* Second Category filter — one dropdown taking the full width
+       of its row, directly under the Account + period row and above
+       the summary card (the same dropdown as the PDF Report's). */
+    html += '<div class="month-cat2-row">' +
+      '<select class="acct-select" id="monthSecondCatSel" aria-label="Second Category filter">' + pdfSecondCatOptionsHTML(state.monthSecondCat, scValues) + '</select></div>';
     html += '<div class="summary-card">' +
       '<div><div class="sc-label">Total Income (Credit)</div><div class="sc-amt credit">'+esc(fmt(incTotal))+'</div></div>' +
       '<div class="right"><div class="sc-label">Total Expense (Debit)</div><div class="sc-amt debit">'+esc(fmt(expTotal))+'</div></div>' +
@@ -2769,7 +2802,7 @@
     var byDay = {};
     monthEntries.forEach(function(e){ (byDay[e.date] = byDay[e.date] || []).push(e); });
     var days = Object.keys(byDay).sort().reverse();
-    if(!days.length) html += '<p class="empty-note">'+emptyMsg+'</p>';
+    if(!days.length) html += '<p class="empty-note">'+(scKey ? "No entries found." : emptyMsg)+'</p>';
     days.forEach(function(key){
       var list = byDay[key];
       var dd = parseKey(key);
@@ -2804,6 +2837,7 @@
       b.addEventListener("click", function(){ state.monthYear += +b.getAttribute("data-mynav"); render(); });
     });
     document.getElementById("monthAcctSel").addEventListener("change", function(ev){ state.monthAccount = ev.target.value; render(); });
+    document.getElementById("monthSecondCatSel").addEventListener("change", function(ev){ state.monthSecondCat = ev.target.value; render(); });
     bindDaySelect();
     var rangeBtn = document.getElementById("monthRangeBtn");
     if(rangeBtn) rangeBtn.addEventListener("click", function(){ openRangeCalendar(); });
@@ -3517,85 +3551,16 @@
     if(a !== "All" && allAccounts().indexOf(a) === -1) a = "All";
     return a;
   }
-  /* ---------- PDF Report category filter ----------
-     The Category dropdown on the PDF Report preview offers
-     "All Categories" (no filtering — the default), one entry per
-     category GROUP ("Marriage — All" covers every category in that
-     group) and one entry per individual category. The groups are
-     CAT_GROUPS (the expense picker groups, in order); income-only
-     categories (Salary, Bank, …) form an extra "Income" group and
-     any user-added custom categories an extra "Custom" group, so
-     every category an entry can carry is pickable. state.pdfCategory
-     stores "all", "group:<group name>" or "cat:<category name>". */
-  function pdfCategoryGroups(){
-    var groups = CAT_GROUPS.map(function(g){ return [g[0], g[1].slice()]; });
-    var known = {};
-    groups.forEach(function(g){ g[1].forEach(function(n){ known[n] = true; }); });
-    var incExtra = [];
-    INCOME_CATS.forEach(function(c){ if(!known[c.name]){ incExtra.push(c.name); known[c.name] = true; } });
-    if(incExtra.length) groups.push(["Income", incExtra]);
-    var customExtra = [];
-    ["expense", "income"].forEach(function(kind){
-      catsFor(kind).forEach(function(c){ if(!known[c.name]){ customExtra.push(c.name); known[c.name] = true; } });
-    });
-    if(customExtra.length) groups.push(["Custom", customExtra]);
-    return groups;
-  }
-  /* The set of category names the current selection covers, as a
-     {name: true} map — or null for "All Categories" (no filtering).
-     A stored value that no longer names a group or category (e.g. a
-     deleted custom category) also resolves to null here, and
-     renderPdfPreview resets it to "all". */
-  function pdfCategorySet(){
-    var v = state.pdfCategory || "all";
-    if(v === "all") return null;
-    if(v.indexOf("group:") === 0){
-      var gname = v.slice(6), set = null;
-      pdfCategoryGroups().forEach(function(g){
-        if(g[0] === gname){ set = {}; g[1].forEach(function(n){ set[n] = true; }); }
-      });
-      return set;
-    }
-    if(v.indexOf("cat:") === 0){
-      var one = {}; one[v.slice(4)] = true; return one;
-    }
-    return null;
-  }
-  function pdfCategoryValid(){
-    var v = state.pdfCategory || "all";
-    if(v === "all") return true;
-    var found = false;
-    pdfCategoryGroups().forEach(function(g){
-      if(v === "group:" + g[0]) found = true;
-      g[1].forEach(function(n){ if(v === "cat:" + n) found = true; });
-    });
-    return found;
-  }
-  function pdfCategoryOptionsHTML(sel){
-    var h = '<option value="all"' + (sel === "all" ? " selected" : "") + '>All Categories</option>';
-    pdfCategoryGroups().forEach(function(g){
-      var gv = "group:" + g[0];
-      h += '<option value="' + esc(gv) + '"' + (sel === gv ? " selected" : "") + '>' + esc(g[0]) + ' — All</option>';
-      g[1].forEach(function(n){
-        var cv = "cat:" + n;
-        h += '<option value="' + esc(cv) + '"' + (sel === cv ? " selected" : "") + '>&nbsp;&nbsp;&nbsp;' + esc(n) + '</option>';
-      });
-    });
-    return h;
-  }
   /* ---------- PDF Report Second Category filter ----------
      The Second Category is a FREE-FORM value typed on the entry form
      (e.g. "Ahmed ki Shadi") — there is no fixed list. The dropdown
-     offers "All" (no filtering — the default) plus the distinct
-     values actually used in the active ledger person's entries;
-     when a Category is picked, only the values used together with
-     that category (or group) are offered. state.pdfSecondCat stores
-     "all" or the exact picked value. */
-  function pdfSecondCatValues(person, catSet){
+     offers "All" (no filtering — the default) plus every distinct
+     value actually used in the active ledger person's entries.
+     state.pdfSecondCat stores "all" or the exact picked value. */
+  function pdfSecondCatValues(person){
     var seen = {}, out = [];
     entries.forEach(function(e){
       if(person && (e.ledger || "") !== person) return;
-      if(catSet && !catSet[e.category || ""]) return;
       var v = String(e.secondCat || "").trim();
       if(!v) return;
       var k = v.toLowerCase();
@@ -3622,17 +3587,13 @@
      rows and columns are displayed — it must NOT change the totals used
      for the Balance. Balance is ALWAYS C/F + full Income - full Expense
      for the whole period (respecting only the period, the account and
-     the open person's ledger, never the chip). The category filter
-     (catSet — a {name: true} map, or null for All Categories) works
-     the same way for the Balance: it narrows the DISPLAYED entries
-     (and, while it is picked, the Total row sums only those shown
-     entries), but the Balance still uses the full period totals. The
-     Second Category filter (secondCat — the picked free-form value,
-     or "" for All) also only narrows the displayed entries and the
-     Total row, never the Balance — but unlike the others it IGNORES
-     the period entirely: every entry carrying that second category
-     shows, across all dates, so no date ever needs setting for it. */
-  function pdfModel(from, to, account, filter, person, groupByMonth, catSet, secondCat){
+     the open person's ledger, never the chip). The Second Category
+     filter (secondCat — the picked free-form value, or "" for All)
+     only narrows the displayed entries and the Total row, never the
+     Balance — but unlike the others it IGNORES the period entirely:
+     every entry carrying that second category shows, across all
+     dates, so no date ever needs setting for it. */
+  function pdfModel(from, to, account, filter, person, groupByMonth, secondCat){
     var scKey = secondCat ? String(secondCat).trim().toLowerCase() : "";
     var cf;
     if(person){
@@ -3672,7 +3633,6 @@
       if(account && account !== "All" && e.account !== account) return false;
       if(filter === "expense" && e.type !== "expense") return false;
       if(filter === "income" && e.type !== "income") return false;
-      if(catSet && !catSet[e.category || ""]) return false;
       return true;
     }).sort(function(a,b){
       if(a.date !== b.date) return a.date < b.date ? -1 : 1;
@@ -3682,14 +3642,13 @@
     list.forEach(function(e){
       rows.push({kind: "entry", e: e});
     });
-    /* Total row: with no category filter it shows the full period
-       totals, exactly as before. With a category filter — or a
-       Second Category — picked it sums ONLY the displayed entries
-       (the list above, after the chip and both filters) — the
-       Balance below never uses these, it always uses fullIn /
-       fullOut. */
+    /* Total row: with no Second Category picked it shows the full
+       period totals, exactly as before. With a Second Category
+       picked it sums ONLY the displayed entries (the list above,
+       after the chip and the filter) — the Balance below never
+       uses these, it always uses fullIn / fullOut. */
     var totIn = fullIn, totOut = fullOut;
-    if(catSet || scKey){
+    if(scKey){
       totIn = 0; totOut = 0;
       list.forEach(function(e){
         if(e.type === "income") totIn += +e.amount;
@@ -3705,7 +3664,7 @@
        totals, in a single-type mode it is that type's month total,
        which is the only amount column shown. The Grand Total uses
        totIn / totOut (the full-period totals, or only the shown
-       entries while a category filter is picked); the Balance always
+       entries while a Second Category is picked); the Balance always
        uses the full-period totals above. */
     var groups = null;
     var yearSummary = null;
@@ -3778,7 +3737,6 @@
             if(String(e.secondCat || "").trim().toLowerCase() !== scKey) return false;
           } else if(e.date < from || e.date > to) return false;
           if(account && account !== "All" && e.account !== account) return false;
-          if(catSet && !catSet[e.category || ""]) return false;
           return !!((e.remarks || "").trim());
         }).map(function(e){
           return {date: e.date, text: e.remarks, createdAt: e.createdAt || 0};
@@ -4102,7 +4060,6 @@
     pushNav();
     state.pdfFrom = ctx.from; state.pdfTo = ctx.to; state.pdfHeading = ctx.heading;
     state.pdfAccount = ctx.account; state.pdfBack = ctx.back; state.pdfFilter = "all";
-    state.pdfCategory = "all";
     state.pdfSecondCat = "all";
     state.pdfPeriod = ctx.period || "month";
     if(ctx.month) state.pdfMonth = ctx.month;
@@ -4149,24 +4106,19 @@
     var person = pdfLed;
     var rng = pdfCurrentRange();
     state.pdfFrom = rng.from; state.pdfTo = rng.to; state.pdfHeading = rng.heading;
-    /* Category filter: a stored pick that no longer names a group or
-       category falls back to "All Categories" (no filtering). The
-       model is shared by the preview and the downloaded PDF, so the
-       PDF shows exactly the filtered entries, totals and Balance the
-       preview shows. */
-    if(!pdfCategoryValid()) state.pdfCategory = "all";
-    var catSet = pdfCategorySet();
-    /* Second Category filter: the options follow the Category pick
-       (only values used with that category / group are offered); a
-       stored pick that is no longer offered falls back to "All".
-       While one is picked, the model shows its entries from ALL
-       dates (the period does not restrict it) and month grouping is
-       off, so the entries form one date-ordered table; the Balance
-       still uses the full period totals, as with every filter. */
-    var scValues = pdfSecondCatValues(person, catSet);
+    /* Second Category filter: the options are all the second-category
+       values used in this ledger's entries; a stored pick that is no
+       longer used falls back to "All". While one is picked, the
+       model shows its entries from ALL dates (the period does not
+       restrict it) and month grouping is off, so the entries form
+       one date-ordered table; the Balance still uses the full period
+       totals, as with every filter. The model is shared by the
+       preview and the downloaded PDF, so the PDF shows exactly the
+       filtered entries, totals and Balance the preview shows. */
+    var scValues = pdfSecondCatValues(person);
     if(state.pdfSecondCat !== "all" && scValues.indexOf(state.pdfSecondCat) === -1) state.pdfSecondCat = "all";
     var scPicked = state.pdfSecondCat !== "all" ? state.pdfSecondCat : "";
-    var model = pdfModel(rng.from, rng.to, pdfAcct, state.pdfFilter, person, state.pdfPeriod === "year" && !scPicked, catSet, scPicked);
+    var model = pdfModel(rng.from, rng.to, pdfAcct, state.pdfFilter, person, state.pdfPeriod === "year" && !scPicked, scPicked);
     var dispName = person || "Bakhshal";
     var html = "";
     /* Period tabs — Month | Year | Date Range (Excel sample layout) */
@@ -4201,18 +4153,14 @@
     html += '<div class="sel-row">' +
       '<select class="acct-select" id="pdfAcctSel" aria-label="Account filter">' + accountOptionsHTML(pdfAcct) + '</select>' +
       pdfPeriodBlock + '</div>';
-    /* Category + Second Category filters — two dropdowns side by
-       side in one row directly under the Account + period row. The
-       Category dropdown offers "All Categories", every category
-       group ("Marriage — All", …) and every individual category;
-       the Second Category dropdown offers "All" plus the free-form
-       second-category values used in this ledger (narrowed by the
-       Category pick). Picking either narrows the table (and the
-       PDF) to those entries; a picked Second Category shows its
-       entries from ALL dates, and the Balance stays on the full
-       period totals either way. */
+    /* Second Category filter — one dropdown taking the full width
+       of its row, directly under the Account + period row. It
+       offers "All" plus the free-form second-category values used
+       in this ledger. Picking one narrows the table (and the PDF)
+       to those entries; a picked Second Category shows its entries
+       from ALL dates, and the Balance stays on the full period
+       totals either way. */
     html += '<div class="pdf-cat-row pdf-cat2-row">' +
-      '<select class="acct-select" id="pdfCatSel" aria-label="Category filter">' + pdfCategoryOptionsHTML(state.pdfCategory) + '</select>' +
       '<select class="acct-select" id="pdfSecondCatSel" aria-label="Second Category filter">' + pdfSecondCatOptionsHTML(state.pdfSecondCat, scValues) + '</select></div>';
     html += pdfFilterChipsHTML(state.pdfFilter, "data-pdf-filter");
     html += pdfPreviewHTML(model, rng.heading, dispName, state.pdfGenerated);
@@ -4238,7 +4186,6 @@
       b.addEventListener("click", function(){ state.pdfFilter = b.getAttribute("data-pdf-filter"); render(); });
     });
     document.getElementById("pdfAcctSel").addEventListener("change", function(ev){ state.pdfAccount = ev.target.value; render(); });
-    document.getElementById("pdfCatSel").addEventListener("change", function(ev){ state.pdfCategory = ev.target.value; render(); });
     document.getElementById("pdfSecondCatSel").addEventListener("change", function(ev){ state.pdfSecondCat = ev.target.value; render(); });
 
     bindPdfFabs(model, rng.heading, dispName, state.pdfGenerated);
