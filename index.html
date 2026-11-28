@@ -205,21 +205,21 @@
   .month-range-row.ledger-range .range-btn{min-height:32px;padding:4px 8px;font-size:13.5px}
   .month-range-row.ledger-range .range-clear-btn{width:32px;height:32px;min-height:32px}
   .empty-note.ledger-empty{font-size:14px;padding:10px 6px;line-height:1.35}
-  /* Ledger detail — PDF report button (opens this person's report) */
-  .ledger-pdf-row{display:flex;justify-content:flex-end;margin-bottom:8px}
+  /* Ledger detail — PDF report button (opens this person's report).
+     The Delete button shares this row: Delete sits on the left,
+     PDF Report on the right. */
+  .ledger-pdf-row{display:flex;justify-content:flex-end;align-items:center;margin-bottom:8px}
   .ledger-pdf-btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card-2);color:var(--mint);font-size:13.5px;font-weight:700;cursor:pointer}
   .ledger-pdf-btn svg{width:16px;height:16px;fill:var(--mint);flex:none}
   .ledger-pdf-btn:active{background:#22352b}
   body.light .ledger-pdf-btn:active{background:#dce8df}
-  /* Ledger detail — Delete Ledger button: sits at the very bottom of
-     the detail screen, below all entries and separated by a divider,
-     so it is clearly visible but well away from the everyday buttons
-     (PDF Report, +) and cannot be tapped by accident. Tapping it only
+  /* Ledger detail — Delete button: left side of the PDF Report row,
+     same pill size as the PDF Report button. margin-right:auto pins
+     it to the left while PDF Report stays right. Tapping it only
      opens a confirmation popup; nothing is deleted until Delete is
      tapped there. */
-  .ledger-delete-row{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:center}
-  .ledger-delete-btn{display:inline-flex;align-items:center;gap:7px;background:transparent;border:1.5px solid #a05a4e;color:var(--danger);border-radius:999px;padding:10px 26px;font-size:15.5px;font-weight:700;min-height:46px;cursor:pointer}
-  .ledger-delete-btn svg{width:17px;height:17px;fill:var(--danger);flex:none}
+  .ledger-delete-btn{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1.5px solid #a05a4e;color:var(--danger);border-radius:999px;padding:5px 14px;font-size:13.5px;font-weight:700;min-height:34px;margin-right:auto;cursor:pointer}
+  .ledger-delete-btn svg{width:16px;height:16px;fill:var(--danger);flex:none}
   .ledger-delete-btn:active{background:#4a2c26}
   body.light .ledger-delete-btn:active{background:#f6e3df}
   .day-card{border:1.5px solid #39423c;border-radius:10px;padding:8px 10px 7px;margin-bottom:10px}
@@ -2429,8 +2429,8 @@
   });
 
   /* ---------- DELETE A WHOLE LEDGER (one person) ----------
-     The Ledger detail screen carries a Delete Ledger button at its
-     very bottom. Tapping it only opens this confirmation popup —
+     The Ledger detail screen carries a Delete button on the left of
+     the PDF Report row. Tapping it only opens this confirmation popup —
      nothing is removed until Delete is tapped here. On Delete, the
      person AND everything that belongs to their ledger is removed in
      one go: all of their entries, their name from the people list,
@@ -3112,8 +3112,15 @@
         (rangeOn ? '<button type="button" class="range-clear-btn" id="ledgerRangeClear" aria-label="Clear date range" title="Clear date range">✕</button>' : '') + '</div>';
     }
     /* PDF button — opens the PDF Report for this ledger (this person's
-       name and only their entries) for the period selected above. */
-    html += '<div class="ledger-pdf-row"><button type="button" class="ledger-pdf-btn" id="ledgerPdfBtn" aria-label="Open PDF report for this ledger">' +
+       name and only their entries) for the period selected above.
+       The Delete button shares this row on the left (only on a real
+       person's detail screen, never on the combined "All" header);
+       tapping it opens a confirmation popup first (see openLedgerDel). */
+    html += '<div class="ledger-pdf-row">' +
+      (sel ? '<button type="button" class="ledger-delete-btn" id="ledgerDeleteBtn" aria-label="Delete this ledger">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>' +
+        'Delete</button>' : '') +
+      '<button type="button" class="ledger-pdf-btn" id="ledgerPdfBtn" aria-label="Open PDF report for this ledger">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>' +
       'PDF Report</button></div>';
     if(list.length){
@@ -3122,16 +3129,6 @@
       html += '<p class="empty-note ledger-empty">No entries for '+esc(sel)+' in this period. Tap the "+" button to add an entry for them.</p>';
     } else {
       html += '<p class="empty-note ledger-empty">No entries in this period.</p>';
-    }
-    /* Delete Ledger — only on a real person's detail screen (never on
-       the combined "All" header). Placed at the very bottom, below
-       every entry and past a divider, so it is clearly visible but
-       not easy to tap by accident; tapping it opens a confirmation
-       popup first (see openLedgerDel). */
-    if(sel){
-      html += '<div class="ledger-delete-row"><button type="button" class="ledger-delete-btn" id="ledgerDeleteBtn" aria-label="Delete this ledger">' +
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>' +
-        'Delete Ledger</button></div>';
     }
     main.innerHTML = html;
     document.getElementById("ledgerPdfBtn").addEventListener("click", function(){ openPdfPreview(ledgerPdfContext()); });
