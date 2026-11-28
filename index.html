@@ -592,9 +592,6 @@
   .pdf-page{background:#ffffff;color:#1c1c1c;border-radius:4px;padding:16px 8px 24px;margin:0 -8px}
   .pdf-page h3{margin:0;text-align:center;color:#0e8a75;font-family:"Dancing Script","Segoe Script","Brush Script MT","Lucida Handwriting",cursive;font-size:26px;font-weight:700;line-height:1.15}
   .pdf-page .pp-name{text-align:center;color:#6a1fa2;font-size:13px;font-weight:600;margin-top:1px;line-height:1.2}
-  /* Legacy script-style name in the PDF title block (kept unused: every
-     report is now for one person, whose name keeps the purple style). */
-  .pdf-page .pp-name.bakhshal{color:#d81f26;font-family:"Dancing Script","Segoe Script","Brush Script MT","Lucida Handwriting",cursive;font-size:20px;font-weight:700;font-style:italic;letter-spacing:.4px;line-height:1.15}
   .pdf-page .pp-period{text-align:center;font-weight:700;font-size:14.5px;margin-top:2px;line-height:1.2;color:#222}
   .pdf-page .pp-generated{text-align:left;color:#777;font-size:11px;margin-top:5px;line-height:1.25}
   .pdf-table{width:100%;border-collapse:collapse;margin-top:9px;font-size:9.5px;table-layout:fixed}
@@ -2535,6 +2532,9 @@
       });
       var timer = null;
       b.addEventListener("pointerdown", function(){
+        /* In selection mode a row only toggles — never start the
+           long-press edit timer while a selection is active. */
+        if(selCount() > 0) return;
         timer = setTimeout(function(){ openSheet(b.getAttribute("data-edit")); }, 550);
       });
       ["pointerup","pointerleave","pointercancel"].forEach(function(ev){
@@ -2726,6 +2726,7 @@
     var parts = state.monthCursor.split("-");
     var y = +parts[0], m = +parts[1]-1;
     var acct = state.monthAccount;
+    if(acct !== "All" && allAccounts().indexOf(acct) === -1){ acct = "All"; state.monthAccount = "All"; }
     var led = monthLedgerSel();
     var mode = state.monthMode;
     var rangeOn = mode === "range" && state.monthRangeActive && state.monthRangeFrom && state.monthRangeTo;
@@ -2900,6 +2901,7 @@
   /* ---------- YEARLY ---------- */
   function renderYearly(){
     var y = state.yearCursor, acct = state.yearAccount;
+    if(acct !== "All" && allAccounts().indexOf(acct) === -1){ acct = "All"; state.yearAccount = "All"; }
     /* No per-view Ledger dropdown: the Yearly view follows the
        top-bar active ledger person. */
     var led = activePerson();
@@ -3448,6 +3450,7 @@
     return svg;
   }
   function renderCharts(){
+    if(state.chartAccount !== "All" && allAccounts().indexOf(state.chartAccount) === -1) state.chartAccount = "All";
     var parts = state.chartMonth.split("-");
     var y = +parts[0], m = +parts[1]-1;
     var type = state.chartType;
@@ -3501,7 +3504,6 @@
       '<select class="acct-select" id="chartAcctTopSel" aria-label="Account filter">'+accountOptionsHTML(state.chartAccount)+'</select>' +
       (ledgerNames.length ? '<select class="acct-select" id="chartLedgerSel" aria-label="Ledger">'+ledgerOptionsHTML(chartLedgerSel())+'</select>' : '') +
       '</div>';
-    html += '<div class="info-note"><span class="info-ic">!</span><span>Fund transfers between the accounts are excluded from calculation</span></div>';
 
     html += '<div class="chart-card"><div class="seg-toggle charts-seg" role="group" aria-label="Chart type">' +
       '<button data-ctype="income" class="'+(type==="income"?"sel":"")+'">Income (Credit)</button>' +
@@ -3683,7 +3685,7 @@
          all-accounts report — it is not tied to one account. */
       cf = (account && account !== "All") ? 0 : personOpening(person);
       entries.forEach(function(e){
-        if(e.date < from && (e.ledger || "") === person) cf += signed(e);
+        if(e.date < from && (e.ledger || "") === person && (!account || account === "All" || e.account === account)) cf += signed(e);
       });
       cf = Math.round(cf*100)/100;
     } else {
@@ -3858,9 +3860,8 @@
     return (lang === "ur" ? "تیار کردہ: " : "Generated on: ") + fmtDateKey(toKey(now)) + ", " + h12 + ":" + pad(now.getMinutes()) + " " + ampm;
   }
   function pdfPreviewHTML(model, heading, name, genStamp){
-    var shownName = name ? name : "Bakhshal";
     var head = '<div class="pdf-page"><h3>My Debit Diary</h3>' +
-      '<div class="pp-name' + (shownName === "Bakhshal" ? " bakhshal" : "") + '">' + esc(shownName) + '</div>' +
+      (name ? '<div class="pp-name">' + esc(name) + '</div>' : '') +
       '<div class="pp-period">' + esc(heading) + '</div>' +
       (genStamp ? '<div class="pp-generated">' + esc(genStamp) + '</div>' : '');
     /* Notes chip: no table — the page is a blank paper showing the
@@ -4082,7 +4083,8 @@
       month: state.yearCursor + "-01",
       year: state.yearCursor,
       rangeFrom: rangeOn ? state.yearRangeFrom : "",
-      rangeTo: rangeOn ? state.yearRangeTo : ""
+      rangeTo: rangeOn ? state.yearRangeTo : "",
+      person: monthLedgerSel()
     };
   }
   /* The PDF context for the Ledger detail screen: the report covers the
@@ -4198,7 +4200,7 @@
     if(state.pdfSecondCat !== "all" && scValues.indexOf(state.pdfSecondCat) === -1) state.pdfSecondCat = "all";
     var scPicked = state.pdfSecondCat !== "all" ? state.pdfSecondCat : "";
     var model = pdfModel(rng.from, rng.to, pdfAcct, state.pdfFilter, person, state.pdfPeriod === "year" && !scPicked, scPicked);
-    var dispName = person || "Bakhshal";
+    var dispName = person;
     var html = "";
     /* Period tabs — Month | Year | Date Range (Excel sample layout) */
     html += '<div class="seg-toggle ledger-seg" role="tablist" aria-label="Report period">' +
@@ -4383,7 +4385,7 @@
   }
   function chartReportHTML(from, to, heading, dispName, genStamp, filter, person, account, monthlyBuckets){
     var head = '<div class="pdf-page"><h3>My Debit Diary</h3>' +
-      '<div class="pp-name' + (dispName === "Bakhshal" ? " bakhshal" : "") + '">' + esc(dispName || "") + '</div>' +
+      (dispName ? '<div class="pp-name">' + esc(dispName) + '</div>' : '') +
       '<div class="pp-period">' + esc(heading) + '</div>' +
       (genStamp ? '<div class="pp-generated">' + esc(genStamp) + '</div>' : '');
     var types = filter === "all" ? ["expense", "income"] : [filter];
@@ -4429,7 +4431,7 @@
     var led = reportLedgerSel();
     var person = led;
     var acct = reportAccountSel();
-    var dispName = person || "Bakhshal";
+    var dispName = person;
     var heading = r.heading;
     var mode = state.reportMode;
     var rangeOn = mode === "range" && state.reportRangeActive && state.reportFrom && state.reportTo;
@@ -4575,67 +4577,10 @@
      the previous slanted bold text. Geometry is in PDF points at a
      20pt size — the preview's name is 20px beside its 19px title,
      with the same red colour and italic script style. */
-  var bakhshalImgCache = null;
-  function bakhshalNameImage(){
-    if(bakhshalImgCache) return Promise.resolve(bakhshalImgCache);
-    function drawIt(){
-      var F = 120;
-      var font = "italic 700 " + F + "px \"Dancing Script\"";
-      var word = "Bakhshal";
-      var cv = document.createElement("canvas");
-      var ctx = cv.getContext("2d");
-      ctx.font = font;
-      ctx.letterSpacing = "2.4px";
-      var m = ctx.measureText(word);
-      var aL = m.actualBoundingBoxLeft || 0;
-      var aR = (m.actualBoundingBoxRight != null ? m.actualBoundingBoxRight : m.width);
-      var aA = m.actualBoundingBoxAscent || F;
-      var aD = (m.actualBoundingBoxDescent != null ? m.actualBoundingBoxDescent : F * 0.3);
-      var pad = 8;
-      cv.width = Math.ceil(aL + aR + pad * 2);
-      cv.height = Math.ceil(aA + aD + pad * 2);
-      ctx = cv.getContext("2d");
-      ctx.font = font;
-      ctx.letterSpacing = "2.4px";
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.fillStyle = "#d81f26";
-      ctx.fillText(word, pad + aL, pad + aA);
-      var b64 = String(cv.toDataURL("image/jpeg", 0.92)).split(",")[1] || "";
-      if(!b64) return null;
-      var bin = atob(b64);
-      var bytes = new Uint8Array(bin.length);
-      for(var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) & 255;
-      var sc = 20 / F;
-      return { bytes: bytes, pxW: cv.width, pxH: cv.height,
-        wPt: cv.width * sc, hPt: cv.height * sc,
-        inkWPt: (aL + aR) * sc, inkLeftPt: pad * sc,
-        basePt: (aD + pad) * sc };
-    }
-    function finish(){
-      var img = null;
-      try{ img = drawIt(); }catch(e){}
-      if(img) bakhshalImgCache = img;
-      return img;
-    }
-    try{
-      if(document.fonts && document.fonts.load){
-        return Promise.race([
-          document.fonts.load("italic 700 120px \"Dancing Script\"", "Bakhshal").then(function(){ return true; }, function(){ return false; }),
-          new Promise(function(res){ setTimeout(function(){ res(false); }, 2500); })
-        ]).then(function(ok){
-          if(!ok && document.fonts.check && !document.fonts.check("italic 700 120px \"Dancing Script\"")) return null;
-          return finish();
-        });
-      }
-    }catch(e){}
-    return Promise.resolve(finish());
-  }
   /* ---------- app-title image for downloaded PDFs ----------
      The report title "My Debit Diary" uses the same Dancing Script
      handwriting as the top header. The hand-built PDFs only carry
-     Helvetica, so — exactly like the legacy name image above — the
-     title is rendered once in the webfont on a canvas and embedded
+     Helvetica, so the title is rendered once in the webfont on a canvas and embedded
      as a JPEG image (white background; the PDF page is white), in
      the title block's teal, bold and upright like the header (the
      header title is 26px; the PDF title is drawn at a 24pt size).
@@ -4697,9 +4642,9 @@
     }catch(e){}
     return Promise.resolve(finish());
   }
-  /* Both script-font images (report title + legacy name) ready. */
+  /* The script-font report-title image, ready. */
   function scriptImagesReady(){
-    return Promise.all([bakhshalNameImage(), appTitleImage()]).then(function(){});
+    return appTitleImage().then(function(){});
   }
   /* ---------- styled PDF (drawn to match the on-screen preview) ---------- */
   var HELV_W = [278,278,355,556,556,889,667,222,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,222,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
@@ -4724,8 +4669,7 @@
     return str + "...";
   }
   function buildStyledPDF(model, heading, name, genStamp){
-    var dispName = name ? name : "Bakhshal";
-    var bakhImg = (dispName === "Bakhshal" && bakhshalImgCache) ? bakhshalImgCache : null;
+    var dispName = name || "";
     var titleImg = appTitleImgCache;
     var PW = 595, PH = 842, ML = 30, CW = PW - 60;
     /* The table adapts to the filter chip: Expense or Income alone
@@ -4840,23 +4784,8 @@
     }
     var headY = PH - 67;
     if(dispName){
-      if(dispName === "Bakhshal"){
-        if(bakhImg){
-          /* Legacy script-font name image: rendered in the Dancing Script webfont (the same look
-             as the preview) and embedded as an image — centred on
-             the title block, its baseline sitting on headY. */
-          ops.push("q " + n2(bakhImg.wPt) + " 0 0 " + n2(bakhImg.hPt) + " " + n2(PW/2 - bakhImg.inkWPt/2 - bakhImg.inkLeftPt) + " " + n2(headY - bakhImg.basePt) + " cm /ImB Do Q");
-        } else {
-          /* Fallback (script image unavailable): stylish red —
-             bold, slanted (an italic look), built-in bold font. */
-          fill(0.85, 0.08, 0.1);
-          var bakhW = helvWidth(dispName, 12.5);
-          ops.push("BT /F2 12.5 Tf 1 0 0.26 1 " + n2(PW/2 - bakhW/2 - 1.5) + " " + n2(headY) + " Tm (" + pdfEscapeText(dispName) + ") Tj ET");
-        }
-      } else {
-        fill(0.416, 0.122, 0.635);
-        txt(dispName, PW/2, headY, "F2", 10.5, "center");
-      }
+      fill(0.416, 0.122, 0.635);
+      txt(dispName, PW/2, headY, "F2", 10.5, "center");
       headY -= 13;
     }
     fill(0.13, 0.13, 0.13);
@@ -5044,8 +4973,7 @@
     if(model.yearSummary) drawYearSummary();
     }
     pages.push(ops.join("\n"));
-    var imgObj = bakhImg ? 5 + pages.length*2 : 0;
-    var titleObj = titleImg ? 5 + pages.length*2 + (imgObj ? 1 : 0) : 0;
+    var titleObj = titleImg ? 5 + pages.length*2 : 0;
     var bytes = [], offsets = {};
     function pushStr(s){ var b = winAnsiBytes(s); for(var j=0;j<b.length;j++) bytes.push(b[j]); }
     function beginObj(n){ offsets[n] = bytes.length; pushStr(n + " 0 obj\n"); }
@@ -5060,11 +4988,8 @@
       var pageObj = 5 + q*2, contentObj = pageObj + 1;
       beginObj(pageObj);
       var xo = "";
-      if(q === 0 && (imgObj || titleObj)){
-        xo = " /XObject <<";
-        if(imgObj) xo += " /ImB " + imgObj + " 0 R";
-        if(titleObj) xo += " /ImT " + titleObj + " 0 R";
-        xo += " >>";
+      if(q === 0 && titleObj){
+        xo = " /XObject << /ImT " + titleObj + " 0 R >>";
       }
       pushStr("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>" + xo + " >> /Contents " + contentObj + " 0 R >>\nendobj\n");
       var streamBytes = winAnsiBytes(pages[q]);
@@ -5073,19 +4998,13 @@
       for(var s2=0;s2<streamBytes.length;s2++) bytes.push(streamBytes[s2]);
       pushStr("\nendstream\nendobj\n");
     }
-    if(imgObj){
-      beginObj(imgObj);
-      pushStr("<< /Type /XObject /Subtype /Image /Width " + bakhImg.pxW + " /Height " + bakhImg.pxH + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + bakhImg.bytes.length + " >>\nstream\n");
-      for(var ib=0;ib<bakhImg.bytes.length;ib++) bytes.push(bakhImg.bytes[ib]);
-      pushStr("\nendstream\nendobj\n");
-    }
     if(titleObj){
       beginObj(titleObj);
       pushStr("<< /Type /XObject /Subtype /Image /Width " + titleImg.pxW + " /Height " + titleImg.pxH + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + titleImg.bytes.length + " >>\nstream\n");
       for(var it=0;it<titleImg.bytes.length;it++) bytes.push(titleImg.bytes[it]);
       pushStr("\nendstream\nendobj\n");
     }
-    var totalObjs = 4 + pages.length*2 + (imgObj ? 1 : 0) + (titleObj ? 1 : 0);
+    var totalObjs = 4 + pages.length*2 + (titleObj ? 1 : 0);
     var xrefPos = bytes.length;
     pushStr("xref\n0 " + (totalObjs+1) + "\n0000000000 65535 f \n");
     for(var o=1;o<=totalObjs;o++){
@@ -5132,8 +5051,7 @@
      the selected ledger and the Income vs Expense bar chart — as vector
      graphics. No entries table is drawn. */
   function buildChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets){
-    var dispName = name ? name : "Bakhshal";
-    var bakhImg = (dispName === "Bakhshal" && bakhshalImgCache) ? bakhshalImgCache : null;
+    var dispName = name || "";
     var titleImg = appTitleImgCache;
     var PW = 595, PH = 842, ML = 30, CW = PW - 60;
     var pages = [], ops = [];
@@ -5201,23 +5119,8 @@
     }
     var headY = PH - 67;
     if(dispName){
-      if(dispName === "Bakhshal"){
-        if(bakhImg){
-          /* Legacy script-font name image: rendered in the Dancing Script webfont (the same look
-             as the preview) and embedded as an image — centred on
-             the title block, its baseline sitting on headY. */
-          ops.push("q " + n2(bakhImg.wPt) + " 0 0 " + n2(bakhImg.hPt) + " " + n2(PW / 2 - bakhImg.inkWPt / 2 - bakhImg.inkLeftPt) + " " + n2(headY - bakhImg.basePt) + " cm /ImB Do Q");
-        } else {
-          /* Fallback (script image unavailable): stylish red —
-             bold, slanted (an italic look), built-in bold font. */
-          fill(0.85, 0.08, 0.1);
-          var bakhW = helvWidth(dispName, 12.5);
-          ops.push("BT /F2 12.5 Tf 1 0 0.26 1 " + n2(PW / 2 - bakhW / 2 - 1.5) + " " + n2(headY) + " Tm (" + pdfEscapeText(dispName) + ") Tj ET");
-        }
-      } else {
-        fill(0.416, 0.122, 0.635);
-        txt(dispName, PW / 2, headY, "F2", 10.5, "center");
-      }
+      fill(0.416, 0.122, 0.635);
+      txt(dispName, PW / 2, headY, "F2", 10.5, "center");
       headY -= 13;
     }
     fill(0.13, 0.13, 0.13);
@@ -5328,8 +5231,7 @@
       y = ly - 18;
     }
     pages.push(ops.join("\n"));
-    var imgObj = bakhImg ? 5 + pages.length * 2 : 0;
-    var titleObj = titleImg ? 5 + pages.length * 2 + (imgObj ? 1 : 0) : 0;
+    var titleObj = titleImg ? 5 + pages.length * 2 : 0;
     var bytes = [], offsets = {};
     function pushStr(s){ var b = winAnsiBytes(s); for(var j = 0; j < b.length; j++) bytes.push(b[j]); }
     function beginObj(nn){ offsets[nn] = bytes.length; pushStr(nn + " 0 obj\n"); }
@@ -5344,11 +5246,8 @@
       var pageObj = 5 + q * 2, contentObj = pageObj + 1;
       beginObj(pageObj);
       var xo = "";
-      if(q === 0 && (imgObj || titleObj)){
-        xo = " /XObject <<";
-        if(imgObj) xo += " /ImB " + imgObj + " 0 R";
-        if(titleObj) xo += " /ImT " + titleObj + " 0 R";
-        xo += " >>";
+      if(q === 0 && titleObj){
+        xo = " /XObject << /ImT " + titleObj + " 0 R >>";
       }
       pushStr("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>" + xo + " >> /Contents " + contentObj + " 0 R >>\nendobj\n");
       var streamBytes = winAnsiBytes(pages[q]);
@@ -5357,19 +5256,13 @@
       for(var s2 = 0; s2 < streamBytes.length; s2++) bytes.push(streamBytes[s2]);
       pushStr("\nendstream\nendobj\n");
     }
-    if(imgObj){
-      beginObj(imgObj);
-      pushStr("<< /Type /XObject /Subtype /Image /Width " + bakhImg.pxW + " /Height " + bakhImg.pxH + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + bakhImg.bytes.length + " >>\nstream\n");
-      for(var ib = 0; ib < bakhImg.bytes.length; ib++) bytes.push(bakhImg.bytes[ib]);
-      pushStr("\nendstream\nendobj\n");
-    }
     if(titleObj){
       beginObj(titleObj);
       pushStr("<< /Type /XObject /Subtype /Image /Width " + titleImg.pxW + " /Height " + titleImg.pxH + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + titleImg.bytes.length + " >>\nstream\n");
       for(var it = 0; it < titleImg.bytes.length; it++) bytes.push(titleImg.bytes[it]);
       pushStr("\nendstream\nendobj\n");
     }
-    var totalObjs = 4 + pages.length * 2 + (imgObj ? 1 : 0) + (titleObj ? 1 : 0);
+    var totalObjs = 4 + pages.length * 2 + (titleObj ? 1 : 0);
     var xrefPos = bytes.length;
     pushStr("xref\n0 " + (totalObjs + 1) + "\n0000000000 65535 f \n");
     for(var o = 1; o <= totalObjs; o++){
@@ -6890,7 +6783,6 @@
     backupConfirmBox.style.display = "none";
     backupError.classList.remove("show"); backupError.textContent = "";
   }
-  function openBackup(){ pendingRestore = null; showBackupMain(); backupOverlay.classList.add("open"); }
   function closeBackup(){ backupOverlay.classList.remove("open"); }
   document.getElementById("closeBackupBtn").addEventListener("click", closeBackup);
   backupOverlay.addEventListener("click", function(ev){ if(ev.target===backupOverlay) closeBackup(); });
@@ -7018,10 +6910,10 @@
     profileName = typeof d.name === "string" ? d.name : "";
     if(d.customCats && Array.isArray(d.customCats.expense) && Array.isArray(d.customCats.income)) customCats = d.customCats;
     /* An old backup can carry the pre-2026-11-27 Income categories —
-       run the same replacement so the restored list matches the new 10. */
+       run the same replacement so the restored list matches the new 14. */
     migrateIncomeCats();
     /* Same for Expense: a restored backup's stored Expense names
-       that are now defaults are de-duplicated so the 62 finalized
+       that are now defaults are de-duplicated so the 122 finalized
        categories show once, from EXPENSE_CATS. */
     migrateExpenseCats();
     notes = Array.isArray(d.notes) ? d.notes : [];
@@ -7386,36 +7278,53 @@
 
   /* ---------- export all entries as PDF ---------- */
   function exportAllPDF(){
-    var list = entries.slice().sort(function(a,b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
-    var totIn = sumType(list,"income"), totOut = sumType(list,"expense");
-    var running = opening;
+    /* Grouped by person: each person's entries form their own
+       section, starting from that person's own opening balance with
+       their own running balance (C/F + Income − Expense) — ledgers
+       are never blended into one running balance. */
     var lines = [];
     lines.push("My Debit Diary");
     if(profileName) lines.push(profileName);
     lines.push("All entries - Amounts in " + currency);
-    lines.push("");
-    lines.push(padR("Date", 13) + padR("Entry", 26) + padL("Debit", 13) + padL("Credit", 13) + padL("Balance", 14));
-    lines.push("-------------------------------------------------------------------------------");
-    list.forEach(function(e){
-      running += signed(e);
-      var dd = parseKey(e.date);
-      lines.push(
-        padR(pad(dd.getDate()) + " " + MONTHS_S[dd.getMonth()] + " " + dd.getFullYear(), 13) +
-        padR(e.text, 26) +
-        padL(e.type==="expense" ? fmtPlain(+e.amount) : "-", 13) +
-        padL(e.type==="income" ? fmtPlain(+e.amount) : "-", 13) +
-        padL(fmtPlain(running), 14)
-      );
-      var sub = (e.category || "") + (e.category ? " - " : "") + (e.account || "Cash") + (e.ledger ? " - " + e.ledger : "");
-      if(sub) lines.push(padR("", 13) + String(sub).slice(0, 66));
-      if(e.remarks) lines.push(padR("", 13) + ("Note: " + e.remarks).slice(0, 66));
+    var names = ledgerNames.slice();
+    entries.forEach(function(e){
+      var ln = e.ledger || "";
+      if(names.indexOf(ln) === -1) names.push(ln);
     });
-    if(!list.length) lines.push("No entries yet.");
-    lines.push("-------------------------------------------------------------------------------");
-    lines.push("");
-    lines.push("Total Income (Credit): " + fmt(totIn));
-    lines.push("Total Expense (Debit): " + fmt(totOut));
-    lines.push("Balance: " + fmt(running));
+    var anySection = false;
+    names.forEach(function(name){
+      var list = entries.filter(function(e){ return (e.ledger || "") === name; })
+        .sort(function(a,b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : ((a.createdAt || 0) - (b.createdAt || 0))); });
+      if(!list.length && !name) return;
+      anySection = true;
+      var totIn = sumType(list,"income"), totOut = sumType(list,"expense");
+      var running = name ? personOpening(name) : opening;
+      lines.push("");
+      if(name) lines.push(name);
+      lines.push(padR("Date", 13) + padR("Entry", 26) + padL("Debit", 13) + padL("Credit", 13) + padL("Balance", 14));
+      lines.push("-------------------------------------------------------------------------------");
+      lines.push(padR("", 13) + padR("C/F", 26) + padL("", 13) + padL("", 13) + padL(fmtPlain(running), 14));
+      list.forEach(function(e){
+        running += signed(e);
+        var dd = parseKey(e.date);
+        lines.push(
+          padR(pad(dd.getDate()) + " " + MONTHS_S[dd.getMonth()] + " " + dd.getFullYear(), 13) +
+          padR(e.text, 26) +
+          padL(e.type==="expense" ? fmtPlain(+e.amount) : "-", 13) +
+          padL(e.type==="income" ? fmtPlain(+e.amount) : "-", 13) +
+          padL(fmtPlain(running), 14)
+        );
+        var sub = (e.category || "") + (e.category ? " - " : "") + (e.account || "Cash");
+        if(sub) lines.push(padR("", 13) + String(sub).slice(0, 66));
+        if(e.remarks) lines.push(padR("", 13) + ("Note: " + e.remarks).slice(0, 66));
+      });
+      if(!list.length) lines.push("No entries yet.");
+      lines.push("-------------------------------------------------------------------------------");
+      lines.push("Total Income (Credit): " + fmt(totIn));
+      lines.push("Total Expense (Debit): " + fmt(totOut));
+      lines.push("Balance: " + fmt(running));
+    });
+    if(!anySection){ lines.push(""); lines.push("No entries yet."); }
     downloadBlob("my-debit-diary-entries.pdf", makePDF(lines));
     toast("PDF file downloaded ✓");
   }
@@ -7493,7 +7402,7 @@
       '<button type="button" class="switch'+(appPin ? " on" : "")+'" id="appLockSwitch" role="switch" aria-checked="'+(appPin ? "true" : "false")+'" aria-label="App lock"><span class="knob"></span></button></div>';
     html += setRowHTML("calculations", SET_ICONS.calc, "Calculations", "Fiscal year");
     html += setRowHTML("backup", SET_ICONS.cloud, "Backup and export", "Backup file, export as Excel");
-    html += setRowHTML("data", SET_ICONS.grid, "Data Management", "Manage profiles & accounts, Categories");
+    html += setRowHTML("data", SET_ICONS.grid, "Data Management", "Manage accounts, Categories");
     html += setRowHTML("preferences", SET_ICONS.gear, "Preferences", "Themes and more");
     html += setRowHTML("help", SET_ICONS.help, "Help and Feedback", "");
     html += '<div class="set-row"><span class="set-ic">'+SET_ICONS.info+'</span>' +
@@ -7551,15 +7460,7 @@
   }
   function renderSetCalculations(){
     var html = setHeadHTML("Calculations");
-    html += '<div class="field"><label for="fiscalSel">Fiscal year starts in</label>' +
-      '<select id="fiscalSel">' + MONTHS.map(function(mn, i){ return '<option value="'+i+'"'+(i===fiscalMonth ? " selected" : "")+'>'+mn+'</option>'; }).join("") + '</select></div>';
     main.innerHTML = html;
-    document.getElementById("fiscalSel").addEventListener("change", function(){
-      var fm = parseInt(document.getElementById("fiscalSel").value, 10);
-      fiscalMonth = (isNaN(fm) || fm < 0 || fm > 11) ? 6 : fm;
-      persist();
-      toast("Saved ✓");
-    });
   }
   function renderSetBackup(){
     var html = setHeadHTML("Backup and export");
@@ -7684,7 +7585,7 @@
     html += '<h3 class="help-h">Daily, Monthly and Yearly</h3>' +
       '<p class="help-p">Daily shows one day with its C/F and balance. Monthly groups entries by day for the month, and Yearly shows the whole year month by month. Use the arrows to move between days, months and years, and the date range to view a custom period.</p>';
     html += '<h3 class="help-h">Ledger — people you deal with</h3>' +
-      '<p class="help-p">On the Ledger tab, tap + Add person to create a ledger for a person, and pick an icon for them if you like. Money you give them is an Expense (Debit) and money you receive back is an Income (Credit); their balance shows what they still owe. Tap a person to open their ledger on its own screen — their balance, C/F and entries are shown there. Tap their photo circle to add or change their photo, or to change their icon.</p>';
+      '<p class="help-p">On the Ledger tab, tap + Add person to create a ledger for a person. Money you give them is an Expense (Debit) and money you receive back is an Income (Credit); their balance shows what they still owe. Tap a person to open their ledger on its own screen — their balance, C/F and entries are shown there. Tap their photo circle to add or change their photo, or to change their icon.</p>';
     html += '<h3 class="help-h">Notes</h3>' +
       '<p class="help-p">Tap the pencil tab to write notes for any day. Notes are kept month by month.</p>';
     html += '<h3 class="help-h">Charts and PDF report</h3>' +
@@ -7910,7 +7811,7 @@
     "Grand Total": "مجموعی کل",
     "Date": "تاریخ", "Description": "تفصیل", "Category": "زمرہ", "Category:": "زمرہ:",
     "Account": "اکاؤنٹ", "Accounts": "اکاؤنٹس", "All Accounts": "تمام اکاؤنٹس", "All": "تمام",
-    "All Categories": "تمام زمرے", "Category filter": "زمرہ فلٹر",
+    "Category filter": "زمرہ فلٹر",
     "Second Category": "دوسرا زمرہ", "Second Category filter": "دوسرے زمرے کا فلٹر",
     "Second Category (optional)": "دوسرا زمرہ (اختیاری)", "Second Category suggestions": "دوسرے زمرے کی تجاویز",
     "Account filter": "اکاؤنٹ فلٹر", "Month": "مہینہ", "Year": "سال",
@@ -7969,7 +7870,7 @@
     "Backup and export": "بیک اپ اور ایکسپورٹ",
     "Backup file, export as Excel": "بیک اپ فائل، Excel میں ایکسپورٹ",
     "Data Management": "ڈیٹا مینجمنٹ",
-    "Manage profiles & accounts, Categories": "پروفائلز اور اکاؤنٹس، زمرے سنبھالیں",
+    "Manage accounts, Categories": "اکاؤنٹس، زمرے سنبھالیں",
     "Preferences": "ترجیحات", "Themes and more": "تھیمز اور مزید",
     "Theme": "تھیم", "Dark": "گہرا", "Light": "روشن", "Date format": "تاریخ کا فارمیٹ",
     "The symbol is shown with every amount in the app.": "یہ علامت ایپ میں ہر رقم کے ساتھ دکھائی جاتی ہے۔",
@@ -8067,7 +7968,7 @@
     "Tap the + button, choose Income (Credit) or Expense (Debit), write the name and amount, pick a category and account, and tap Save. In the entry form you can also choose a person in the Ledger field to link the entry to that person.": "+ بٹن پر ٹیپ کریں، آمدنی (کریڈٹ) یا خرچ (ڈیبٹ) منتخب کریں، نام اور رقم لکھیں، زمرہ اور اکاؤنٹ منتخب کریں اور محفوظ کریں پر ٹیپ کریں۔ اندراج فارم میں آپ کھاتہ والے خانے میں کسی شخص کو منتخب کر کے اندراج کو اس شخص سے بھی جوڑ سکتے ہیں۔",
     "Tap an entry (or long-press it) to open it. Change anything and tap Save, or tap Delete to remove it.": "کسی اندراج کو کھولنے کے لیے اس پر ٹیپ کریں (یا دیر تک دبائیں)۔ کچھ بھی بدل کر محفوظ کریں پر ٹیپ کریں، یا ہٹانے کے لیے حذف کریں پر ٹیپ کریں۔",
     "Daily shows one day with its C/F and balance. Monthly groups entries by day for the month, and Yearly shows the whole year month by month. Use the arrows to move between days, months and years, and the date range to view a custom period.": "روزانہ منظر ایک دن اس کے C/F اور بیلنس کے ساتھ دکھاتا ہے۔ ماہانہ منظر مہینے کے اندراجات کو دنوں کے حساب سے گروپ کرتا ہے، اور سالانہ منظر پورا سال مہینہ بہ مہینہ دکھاتا ہے۔ دنوں، مہینوں اور سالوں کے درمیان جانے کے لیے تیر استعمال کریں، اور اپنی پسند کی مدت دیکھنے کے لیے تاریخ کی حد استعمال کریں۔",
-    "On the Ledger tab, tap + Add person to create a ledger for a person, and pick an icon for them if you like. Money you give them is an Expense (Debit) and money you receive back is an Income (Credit); their balance shows what they still owe. Tap a person to open their ledger on its own screen — their balance, C/F and entries are shown there. Tap their photo circle to add or change their photo, or to change their icon.": "کھاتہ ٹیب پر، کسی شخص کا کھاتہ بنانے کے لیے + شخص شامل کریں پر ٹیپ کریں، اور چاہیں تو ان کے لیے آئیکن منتخب کریں۔ جو رقم آپ انہیں دیتے ہیں وہ خرچ (ڈیبٹ) ہے اور جو رقم واپس ملتی ہے وہ آمدنی (کریڈٹ)؛ ان کا بیلنس دکھاتا ہے کہ انہوں نے ابھی کتنی رقم دینی ہے۔ کسی شخص پر ٹیپ کریں تو ان کا کھاتہ الگ اسکرین پر کھل جائے گا — وہاں ان کا بیلنس، C/F اور اندراجات دکھتے ہیں۔ ان کی تصویر کے دائرے پر ٹیپ کر کے تصویر لگائیں یا بدلیں، یا آئیکن بدلیں۔",
+    "On the Ledger tab, tap + Add person to create a ledger for a person. Money you give them is an Expense (Debit) and money you receive back is an Income (Credit); their balance shows what they still owe. Tap a person to open their ledger on its own screen — their balance, C/F and entries are shown there. Tap their photo circle to add or change their photo, or to change their icon.": "کھاتہ ٹیب پر، کسی شخص کا کھاتہ بنانے کے لیے + شخص شامل کریں پر ٹیپ کریں۔ جو رقم آپ انہیں دیتے ہیں وہ خرچ (ڈیبٹ) ہے اور جو رقم واپس ملتی ہے وہ آمدنی (کریڈٹ)؛ ان کا بیلنس دکھاتا ہے کہ انہوں نے ابھی کتنی رقم دینی ہے۔ کسی شخص پر ٹیپ کریں تو ان کا کھاتہ الگ اسکرین پر کھل جائے گا — وہاں ان کا بیلنس، C/F اور اندراجات دکھتے ہیں۔ ان کی تصویر کے دائرے پر ٹیپ کر کے تصویر لگائیں یا بدلیں، یا آئیکن بدلیں۔",
     "Tap the pencil tab to write notes for any day. Notes are kept month by month.": "کسی بھی دن کے نوٹس لکھنے کے لیے پینسل ٹیب پر ٹیپ کریں۔ نوٹس مہینہ بہ مہینہ رکھے جاتے ہیں۔",
     "Tap the pie-chart icon in the top bar to see Charts. On the Monthly, Yearly and Charts views, the PDF button opens the Report, which you can download as a PDF for any period.": "چارٹس دیکھنے کے لیے اوپر والی پٹی میں پائی چارٹ آئیکن پر ٹیپ کریں۔ ماہانہ، سالانہ اور چارٹس منظر پر PDF بٹن رپورٹ کھولتا ہے، جسے آپ کسی بھی مدت کے لیے PDF میں ڈاؤن لوڈ کر سکتے ہیں۔",
     "Your data is saved in this browser on this device. Open Backup from the ⋮ menu (or Settings → Backup and export) to download a backup file. Keep it safe — Restore brings all your data back from that file on any device. Export as Excel downloads all entries as a CSV file.": "آپ کا ڈیٹا اس ڈیوائس پر اسی براؤزر میں محفوظ ہوتا ہے۔ بیک اپ فائل ڈاؤن لوڈ کرنے کے لیے ⋮ مینیو (یا ترتیبات → بیک اپ اور ایکسپورٹ) سے بیک اپ کھولیں۔ اسے سنبھال کر رکھیں — بحالی اس فائل سے آپ کا تمام ڈیٹا کسی بھی ڈیوائس پر واپس لے آتی ہے۔ Excel میں ایکسپورٹ تمام اندراجات کو CSV فائل میں ڈاؤن لوڈ کرتا ہے۔",
