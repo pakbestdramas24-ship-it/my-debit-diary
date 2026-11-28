@@ -462,6 +462,10 @@
      under the Account + period row (same compact setting). */
   .pdf-cat-row{margin-bottom:8px}
   .pdf-cat-row .acct-select{width:100%;max-width:none;min-height:34px;font-size:13.5px;padding:3px 5px;border-radius:8px}
+  /* PDF Report preview — Category and Second Category dropdowns side
+     by side in ONE row (the .pdf-cat-row above is their shared row) */
+  .pdf-cat2-row{display:flex;gap:8px}
+  .pdf-cat2-row .acct-select{flex:1 1 0;width:auto;min-width:0}
   /* Charts Report screen — the Report header sits almost flush
      above the controls below it (the gap the user circled) */
   .sub-head.report-head{padding:2px 0 1px}
@@ -1033,6 +1037,12 @@
       <select id="fLedger" aria-label="Ledger">
         <option value="">Select a person</option>
       </select>
+    </div>
+
+    <div class="field text-field-wrap">
+      <label for="fSecondCat">Second Category</label>
+      <input type="text" id="fSecondCat" placeholder="Second Category (optional)" autocomplete="off" aria-label="Second Category" />
+      <div class="text-suggest" id="secondCatSuggest" role="listbox" aria-label="Second Category suggestions"></div>
     </div>
 
     <div class="desc-row">
@@ -1621,6 +1631,9 @@
          purpose) — keep the empty string; only a missing field is
          normalised, to "". Lists/reports fall back cleanly on "". */
       if(typeof e.category !== "string") e.category = "";
+      /* The free-form Second Category (e.g. "Ahmed ki Shadi") is
+         optional — entries saved before it existed simply have "". */
+      if(typeof e.secondCat !== "string") e.secondCat = "";
       if(!Array.isArray(e.tags)) e.tags = [];
       if(!e.account) e.account = "Cash";
     });
@@ -2107,6 +2120,7 @@
     pdfHeading: "",
     pdfAccount: "All",
     pdfCategory: "all",
+    pdfSecondCat: "all",
     pdfBack: "monthly",
     pdfGenerated: "",
     reportGenerated: "",
@@ -3569,6 +3583,39 @@
     });
     return h;
   }
+  /* ---------- PDF Report Second Category filter ----------
+     The Second Category is a FREE-FORM value typed on the entry form
+     (e.g. "Ahmed ki Shadi") — there is no fixed list. The dropdown
+     offers "All" (no filtering — the default) plus the distinct
+     values actually used in the active ledger person's entries;
+     when a Category is picked, only the values used together with
+     that category (or group) are offered. state.pdfSecondCat stores
+     "all" or the exact picked value. */
+  function pdfSecondCatValues(person, catSet){
+    var seen = {}, out = [];
+    entries.forEach(function(e){
+      if(person && (e.ledger || "") !== person) return;
+      if(catSet && !catSet[e.category || ""]) return;
+      var v = String(e.secondCat || "").trim();
+      if(!v) return;
+      var k = v.toLowerCase();
+      if(seen[k]) return;
+      seen[k] = true;
+      out.push(v);
+    });
+    out.sort(function(a, b){
+      var x = a.toLowerCase(), y = b.toLowerCase();
+      return x < y ? -1 : (x > y ? 1 : 0);
+    });
+    return out;
+  }
+  function pdfSecondCatOptionsHTML(sel, values){
+    var h = '<option value="all"' + (sel === "all" ? " selected" : "") + '>All</option>';
+    values.forEach(function(v){
+      h += '<option value="' + esc(v) + '"' + (sel === v ? " selected" : "") + '>' + esc(v) + '</option>';
+    });
+    return h;
+  }
   /* Report data shared by the on-screen preview and the downloaded PDF:
      the C/F at the start of the period, the entries in date order, the
      totals and the closing balance. The filter chip only controls which
@@ -3579,8 +3626,14 @@
      (catSet — a {name: true} map, or null for All Categories) works
      the same way for the Balance: it narrows the DISPLAYED entries
      (and, while it is picked, the Total row sums only those shown
-     entries), but the Balance still uses the full period totals. */
-  function pdfModel(from, to, account, filter, person, groupByMonth, catSet){
+     entries), but the Balance still uses the full period totals. The
+     Second Category filter (secondCat — the picked free-form value,
+     or "" for All) also only narrows the displayed entries and the
+     Total row, never the Balance — but unlike the others it IGNORES
+     the period entirely: every entry carrying that second category
+     shows, across all dates, so no date ever needs setting for it. */
+  function pdfModel(from, to, account, filter, person, groupByMonth, catSet, secondCat){
+    var scKey = secondCat ? String(secondCat).trim().toLowerCase() : "";
     var cf;
     if(person){
       /* A person's ledger: only their entries, and the C/F starts from
@@ -3609,7 +3662,12 @@
     fullIn = Math.round(fullIn*100)/100;
     fullOut = Math.round(fullOut*100)/100;
     var list = entries.filter(function(e){
-      if(e.date < from || e.date > to) return false;
+      /* A picked Second Category replaces the period check: matching
+         entries show from ALL dates. With no second category picked,
+         the period restricts the list exactly as before. */
+      if(scKey){
+        if(String(e.secondCat || "").trim().toLowerCase() !== scKey) return false;
+      } else if(e.date < from || e.date > to) return false;
       if(person && (e.ledger || "") !== person) return false;
       if(account && account !== "All" && e.account !== account) return false;
       if(filter === "expense" && e.type !== "expense") return false;
@@ -3625,12 +3683,13 @@
       rows.push({kind: "entry", e: e});
     });
     /* Total row: with no category filter it shows the full period
-       totals, exactly as before. With a category filter picked it
-       sums ONLY the displayed entries (the list above, after the
-       chip and the category filter) — the Balance below never uses
-       these, it always uses fullIn / fullOut. */
+       totals, exactly as before. With a category filter — or a
+       Second Category — picked it sums ONLY the displayed entries
+       (the list above, after the chip and both filters) — the
+       Balance below never uses these, it always uses fullIn /
+       fullOut. */
     var totIn = fullIn, totOut = fullOut;
-    if(catSet){
+    if(catSet || scKey){
       totIn = 0; totOut = 0;
       list.forEach(function(e){
         if(e.type === "income") totIn += +e.amount;
@@ -3715,7 +3774,9 @@
       if(person){
         notesList = entries.filter(function(e){
           if((e.ledger || "") !== person) return false;
-          if(e.date < from || e.date > to) return false;
+          if(scKey){
+            if(String(e.secondCat || "").trim().toLowerCase() !== scKey) return false;
+          } else if(e.date < from || e.date > to) return false;
           if(account && account !== "All" && e.account !== account) return false;
           if(catSet && !catSet[e.category || ""]) return false;
           return !!((e.remarks || "").trim());
@@ -4042,6 +4103,7 @@
     state.pdfFrom = ctx.from; state.pdfTo = ctx.to; state.pdfHeading = ctx.heading;
     state.pdfAccount = ctx.account; state.pdfBack = ctx.back; state.pdfFilter = "all";
     state.pdfCategory = "all";
+    state.pdfSecondCat = "all";
     state.pdfPeriod = ctx.period || "month";
     if(ctx.month) state.pdfMonth = ctx.month;
     if(ctx.year) state.pdfYear = ctx.year;
@@ -4094,7 +4156,17 @@
        preview shows. */
     if(!pdfCategoryValid()) state.pdfCategory = "all";
     var catSet = pdfCategorySet();
-    var model = pdfModel(rng.from, rng.to, pdfAcct, state.pdfFilter, person, state.pdfPeriod === "year", catSet);
+    /* Second Category filter: the options follow the Category pick
+       (only values used with that category / group are offered); a
+       stored pick that is no longer offered falls back to "All".
+       While one is picked, the model shows its entries from ALL
+       dates (the period does not restrict it) and month grouping is
+       off, so the entries form one date-ordered table; the Balance
+       still uses the full period totals, as with every filter. */
+    var scValues = pdfSecondCatValues(person, catSet);
+    if(state.pdfSecondCat !== "all" && scValues.indexOf(state.pdfSecondCat) === -1) state.pdfSecondCat = "all";
+    var scPicked = state.pdfSecondCat !== "all" ? state.pdfSecondCat : "";
+    var model = pdfModel(rng.from, rng.to, pdfAcct, state.pdfFilter, person, state.pdfPeriod === "year" && !scPicked, catSet, scPicked);
     var dispName = person || "Bakhshal";
     var html = "";
     /* Period tabs — Month | Year | Date Range (Excel sample layout) */
@@ -4129,12 +4201,19 @@
     html += '<div class="sel-row">' +
       '<select class="acct-select" id="pdfAcctSel" aria-label="Account filter">' + accountOptionsHTML(pdfAcct) + '</select>' +
       pdfPeriodBlock + '</div>';
-    /* Category filter — full-width dropdown directly under the
-       Account + period row: "All Categories", every category group
-       ("Marriage — All", …) and every individual category. Picking a
-       group or category narrows the table (and the PDF) to those
-       entries; the Balance stays on the full period totals. */
-    html += '<div class="pdf-cat-row"><select class="acct-select" id="pdfCatSel" aria-label="Category filter">' + pdfCategoryOptionsHTML(state.pdfCategory) + '</select></div>';
+    /* Category + Second Category filters — two dropdowns side by
+       side in one row directly under the Account + period row. The
+       Category dropdown offers "All Categories", every category
+       group ("Marriage — All", …) and every individual category;
+       the Second Category dropdown offers "All" plus the free-form
+       second-category values used in this ledger (narrowed by the
+       Category pick). Picking either narrows the table (and the
+       PDF) to those entries; a picked Second Category shows its
+       entries from ALL dates, and the Balance stays on the full
+       period totals either way. */
+    html += '<div class="pdf-cat-row pdf-cat2-row">' +
+      '<select class="acct-select" id="pdfCatSel" aria-label="Category filter">' + pdfCategoryOptionsHTML(state.pdfCategory) + '</select>' +
+      '<select class="acct-select" id="pdfSecondCatSel" aria-label="Second Category filter">' + pdfSecondCatOptionsHTML(state.pdfSecondCat, scValues) + '</select></div>';
     html += pdfFilterChipsHTML(state.pdfFilter, "data-pdf-filter");
     html += pdfPreviewHTML(model, rng.heading, dispName, state.pdfGenerated);
     html += pdfFabsHTML();
@@ -4160,6 +4239,7 @@
     });
     document.getElementById("pdfAcctSel").addEventListener("change", function(ev){ state.pdfAccount = ev.target.value; render(); });
     document.getElementById("pdfCatSel").addEventListener("change", function(ev){ state.pdfCategory = ev.target.value; render(); });
+    document.getElementById("pdfSecondCatSel").addEventListener("change", function(ev){ state.pdfSecondCat = ev.target.value; render(); });
 
     bindPdfFabs(model, rng.heading, dispName, state.pdfGenerated);
   }
@@ -5475,6 +5555,7 @@
   var overlay = document.getElementById("entryOverlay");
   var fText = document.getElementById("fText"),
       fAmount = document.getElementById("fAmount"),
+      fSecondCat = document.getElementById("fSecondCat"),
       fRemarks = document.getElementById("fRemarks"),
       formError = document.getElementById("formError"),
       typeIncome = document.getElementById("typeIncome"), typeExpense = document.getElementById("typeExpense"),
@@ -5635,6 +5716,75 @@
     if(!textSuggest.classList.contains("open")) return;
     if(ev.target === fText || textSuggest.contains(ev.target)) return;
     hideTextSuggest();
+  });
+
+  /* ---------- Second Category suggestion dropdown ----------
+     The Second Category is FREE-FORM: whatever is typed becomes the
+     entry's second category (e.g. "Ahmed ki Shadi") — there is no
+     fixed list. While typing, a small dropdown under the field lists
+     the second-category values already used in the CURRENT ledger
+     (the form's ledger) that start with what was typed, most
+     recently used first, at most 8 — so the same name is typed the
+     same way for every entry of one event. Tapping a row fills the
+     field with that exact value. The dropdown only shows while the
+     field is focused and has a match; it hides on selection, on a
+     tap outside, on Escape, when the text is cleared, and when the
+     sheet closes. */
+  var secondCatSuggest = document.getElementById("secondCatSuggest");
+  var scSuggestItems = [];
+  function secondCatMatches(){
+    var key = fSecondCat.value.trim().toLowerCase();
+    if(!key) return [];
+    var seen = {}, out = [];
+    for(var i = entries.length - 1; i >= 0 && out.length < 8; i--){
+      var e = entries[i];
+      if(!e) continue;
+      if((e.ledger || "") !== (formLedger || "")) continue;
+      var v = String(e.secondCat || "").trim();
+      if(!v) continue;
+      var k = v.toLowerCase();
+      if(k.indexOf(key) !== 0 || seen[k]) continue;
+      seen[k] = true;
+      out.push(v);
+    }
+    return out;
+  }
+  function hideSecondCatSuggest(){
+    scSuggestItems = [];
+    secondCatSuggest.innerHTML = "";
+    secondCatSuggest.classList.remove("open");
+  }
+  function updateSecondCatSuggest(){
+    if(document.activeElement !== fSecondCat){ hideSecondCatSuggest(); return; }
+    var matches = secondCatMatches();
+    if(!matches.length){ hideSecondCatSuggest(); return; }
+    scSuggestItems = matches;
+    var html = "";
+    scSuggestItems.forEach(function(v, idx){
+      html += '<button type="button" class="ts-row" role="option" data-sc-idx="'+idx+'">'
+        + '<span class="ts-text">'+esc(v)+'</span>'
+        + '</button>';
+    });
+    secondCatSuggest.innerHTML = html;
+    secondCatSuggest.classList.add("open");
+  }
+  fSecondCat.addEventListener("input", updateSecondCatSuggest);
+  fSecondCat.addEventListener("focus", function(){ closeCalcPad(); updateSecondCatSuggest(); });
+  fSecondCat.addEventListener("keydown", function(ev){ if(ev.key === "Escape") hideSecondCatSuggest(); });
+  secondCatSuggest.addEventListener("click", function(ev){
+    var row = ev.target;
+    while(row && row !== secondCatSuggest && !row.getAttribute("data-sc-idx")) row = row.parentNode;
+    if(row && row !== secondCatSuggest){
+      var v = scSuggestItems[parseInt(row.getAttribute("data-sc-idx"), 10)];
+      if(v != null) fSecondCat.value = v;
+      hideSecondCatSuggest();
+      fSecondCat.focus();
+    }
+  });
+  document.addEventListener("pointerdown", function(ev){
+    if(!secondCatSuggest.classList.contains("open")) return;
+    if(ev.target === fSecondCat || secondCatSuggest.contains(ev.target)) return;
+    hideSecondCatSuggest();
   });
 
   function showError(msg){ formError.textContent = msg; formError.classList.add("show"); }
@@ -5988,6 +6138,7 @@
       if(!e) return;
       formDateKey = e.date; syncDateBox(); fText.value = e.text; fAmount.value = e.amount;
       formAccount = e.account || "Cash"; fRemarks.value = e.remarks || "";
+      fSecondCat.value = e.secondCat || "";
       if(e.ledger) ensureLedger(e.ledger);
       formLedger = e.ledger || "";
       hideLedgerField = false;
@@ -6005,6 +6156,7 @@
     } else {
       formDateKey = todayKey(); syncDateBox();
       fText.value = ""; fAmount.value = ""; formAccount = "Cash"; fRemarks.value = "";
+      fSecondCat.value = "";
       if(state.tab === "ledger" && state.ledgerNameFilter){
         formLedger = state.ledgerNameFilter;
         hideLedgerField = true;
@@ -6033,7 +6185,7 @@
     suppressSuggestOnce = true;
     setTimeout(function(){ fText.focus(); }, 60);
   }
-  function closeSheet(){ closeCalendar(); closeCalcPad(); hideTextSuggest(); overlay.classList.remove("open"); editingId = null; }
+  function closeSheet(){ closeCalendar(); closeCalcPad(); hideTextSuggest(); hideSecondCatSuggest(); overlay.classList.remove("open"); editingId = null; }
 
   function saveEntry(){
     var text = fText.value.trim();
@@ -6051,6 +6203,7 @@
     var data = {
       date: date, type: formType, text: text, amount: Math.round(amount*100)/100,
       account: formAccount, category: formCategory, ledger: ledgerName,
+      secondCat: fSecondCat.value.trim(),
       remarks: fRemarks.value.trim(), tags: []
     };
     /* Duplicate check BEFORE saving: same date + same type + same
@@ -6792,6 +6945,9 @@
     entries = d.entries;
     entries.forEach(function(e){
       if(typeof e.category !== "string") e.category = "";
+      /* Second Category values ride inside the entries themselves,
+         so a backup / restore carries them with no extra field. */
+      if(typeof e.secondCat !== "string") e.secondCat = "";
       if(!Array.isArray(e.tags)) e.tags = [];
       if(!e.account) e.account = "Cash";
     });
@@ -7729,6 +7885,8 @@
     "Date": "تاریخ", "Description": "تفصیل", "Category": "زمرہ", "Category:": "زمرہ:",
     "Account": "اکاؤنٹ", "Accounts": "اکاؤنٹس", "All Accounts": "تمام اکاؤنٹس", "All": "تمام",
     "All Categories": "تمام زمرے", "Category filter": "زمرہ فلٹر",
+    "Second Category": "دوسرا زمرہ", "Second Category filter": "دوسرے زمرے کا فلٹر",
+    "Second Category (optional)": "دوسرا زمرہ (اختیاری)", "Second Category suggestions": "دوسرے زمرے کی تجاویز",
     "Account filter": "اکاؤنٹ فلٹر", "Month": "مہینہ", "Year": "سال",
     "Date range": "تاریخ کی حد", "Date Range": "تاریخ کی حد",
     "From": "سے", "To": "تک", "Today": "آج", "Close": "بند کریں",
@@ -7910,7 +8068,7 @@
     if(m) return "کرنسی " + m[1] + " مقرر ہو گئی ✓";
     return msg;
   }
-  var LOC_SKIP_IDS = { categoryList: 1, accountList: 1, ledgerPickList: 1, textSuggest: 1 };
+  var LOC_SKIP_IDS = { categoryList: 1, accountList: 1, ledgerPickList: 1, textSuggest: 1, secondCatSuggest: 1 };
   var LOC_SKIP_CLASSES = ["cb-name", "nc-text", "lp-name", "ts-text", "nm"];
   function locBlocked(el, root){
     var p = el;
