@@ -77,6 +77,7 @@
   .top-menu-item{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;color:var(--text);font-size:16.5px;font-weight:500;text-align:left;padding:11px 12px;border-radius:7px;min-height:48px}
   .top-menu-item:active{background:#2c352f}
   .top-menu-item svg{width:20px;height:20px;fill:var(--muted);flex:0 0 auto}
+  .top-menu-item img.menu-charts-icon{width:20px;height:20px;border-radius:5px;object-fit:cover;flex:0 0 auto}
   .tabs{display:flex;flex:1;min-width:0}
   .tab{flex:1;background:none;border:0;color:#dfe7e0;font-size:19px;font-weight:500;padding:12px 1px 10px;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:50px}
   .tab.active{color:var(--text);font-weight:700}
@@ -937,7 +938,7 @@
       <div class="menu-wrap">
         <button class="icon-btn" id="menuBtn" aria-label="Menu" title="Menu" aria-haspopup="true" aria-expanded="false"><span class="menu-dots" aria-hidden="true">⋮</span></button>
         <div class="top-menu" id="topMenu" role="menu">
-          <button class="top-menu-item" id="menuChartsItem" role="menuitem">Charts</button>
+          <button class="top-menu-item" id="menuChartsItem" role="menuitem"><img class="menu-charts-icon" src="data:image/webp;base64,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" alt="" aria-hidden="true"><span id="menuChartsLabel">Charts</span></button>
           <button class="top-menu-item" id="menuBalanceItem" role="menuitem">View Balance</button>
           <button class="top-menu-item" id="menuHelpItem" role="menuitem">Help and Feedback</button>
           <button class="top-menu-item" id="menuSettingsItem" role="menuitem">Settings</button>
@@ -7096,8 +7097,8 @@
     html += '<div class="set-row"><span class="set-ic">'+SET_ICONS.info+'</span>' +
       '<span class="set-texts"><span class="set-title">Version</span></span>' +
       '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">1.0</span></div>';
-    html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">Developed by M. Imran</span></span></div>';
-    html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">© 2026 M. Imran</span></span></div>';
+    html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">Developed by Muhammad Imran Khan</span></span></div>';
+    html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">© 2026 Muhammad Imran Khan</span></span></div>';
     main.innerHTML = html;
     main.querySelectorAll("[data-set-nav]").forEach(function(b){
       b.addEventListener("click", function(){
@@ -7743,7 +7744,7 @@
     if(nav) nav.setAttribute("aria-label", tr("Views"));
     setAttr("searchBtn", "aria-label", "Search entries"); setAttr("searchBtn", "title", "Search entries");
     setAttr("menuBtn", "aria-label", "Menu"); setAttr("menuBtn", "title", "Menu");
-    setText("menuChartsItem", "Charts"); setText("menuBalanceItem", "View Balance");
+    setText("menuChartsLabel", "Charts"); setText("menuBalanceItem", "View Balance");
     setText("menuHelpItem", "Help and Feedback"); setText("menuSettingsItem", "Settings");
     setText("menuBackupItem", "Backup");
     /* Entry sheet */
