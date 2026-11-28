@@ -458,6 +458,10 @@
   /* PDF Report preview — Account + Ledger filter row (same compact setting as Monthly / Charts) */
   .pdf-filter-row{display:flex;gap:8px;margin-bottom:8px}
   .pdf-filter-row .acct-select{flex:1 1 0;min-width:0;max-width:none;min-height:34px;font-size:13.5px;padding:3px 5px;border-radius:8px}
+  /* PDF Report preview — Category filter row: full width, directly
+     under the Account + period row (same compact setting). */
+  .pdf-cat-row{margin-bottom:8px}
+  .pdf-cat-row .acct-select{width:100%;max-width:none;min-height:34px;font-size:13.5px;padding:3px 5px;border-radius:8px}
   /* Charts Report screen — the Report header sits almost flush
      above the controls below it (the gap the user circled) */
   .sub-head.report-head{padding:2px 0 1px}
@@ -2102,6 +2106,7 @@
     pdfTo: "",
     pdfHeading: "",
     pdfAccount: "All",
+    pdfCategory: "all",
     pdfBack: "monthly",
     pdfGenerated: "",
     reportGenerated: "",
@@ -3498,14 +3503,84 @@
     if(a !== "All" && allAccounts().indexOf(a) === -1) a = "All";
     return a;
   }
+  /* ---------- PDF Report category filter ----------
+     The Category dropdown on the PDF Report preview offers
+     "All Categories" (no filtering — the default), one entry per
+     category GROUP ("Marriage — All" covers every category in that
+     group) and one entry per individual category. The groups are
+     CAT_GROUPS (the expense picker groups, in order); income-only
+     categories (Salary, Bank, …) form an extra "Income" group and
+     any user-added custom categories an extra "Custom" group, so
+     every category an entry can carry is pickable. state.pdfCategory
+     stores "all", "group:<group name>" or "cat:<category name>". */
+  function pdfCategoryGroups(){
+    var groups = CAT_GROUPS.map(function(g){ return [g[0], g[1].slice()]; });
+    var known = {};
+    groups.forEach(function(g){ g[1].forEach(function(n){ known[n] = true; }); });
+    var incExtra = [];
+    INCOME_CATS.forEach(function(c){ if(!known[c.name]){ incExtra.push(c.name); known[c.name] = true; } });
+    if(incExtra.length) groups.push(["Income", incExtra]);
+    var customExtra = [];
+    ["expense", "income"].forEach(function(kind){
+      catsFor(kind).forEach(function(c){ if(!known[c.name]){ customExtra.push(c.name); known[c.name] = true; } });
+    });
+    if(customExtra.length) groups.push(["Custom", customExtra]);
+    return groups;
+  }
+  /* The set of category names the current selection covers, as a
+     {name: true} map — or null for "All Categories" (no filtering).
+     A stored value that no longer names a group or category (e.g. a
+     deleted custom category) also resolves to null here, and
+     renderPdfPreview resets it to "all". */
+  function pdfCategorySet(){
+    var v = state.pdfCategory || "all";
+    if(v === "all") return null;
+    if(v.indexOf("group:") === 0){
+      var gname = v.slice(6), set = null;
+      pdfCategoryGroups().forEach(function(g){
+        if(g[0] === gname){ set = {}; g[1].forEach(function(n){ set[n] = true; }); }
+      });
+      return set;
+    }
+    if(v.indexOf("cat:") === 0){
+      var one = {}; one[v.slice(4)] = true; return one;
+    }
+    return null;
+  }
+  function pdfCategoryValid(){
+    var v = state.pdfCategory || "all";
+    if(v === "all") return true;
+    var found = false;
+    pdfCategoryGroups().forEach(function(g){
+      if(v === "group:" + g[0]) found = true;
+      g[1].forEach(function(n){ if(v === "cat:" + n) found = true; });
+    });
+    return found;
+  }
+  function pdfCategoryOptionsHTML(sel){
+    var h = '<option value="all"' + (sel === "all" ? " selected" : "") + '>All Categories</option>';
+    pdfCategoryGroups().forEach(function(g){
+      var gv = "group:" + g[0];
+      h += '<option value="' + esc(gv) + '"' + (sel === gv ? " selected" : "") + '>' + esc(g[0]) + ' — All</option>';
+      g[1].forEach(function(n){
+        var cv = "cat:" + n;
+        h += '<option value="' + esc(cv) + '"' + (sel === cv ? " selected" : "") + '>&nbsp;&nbsp;&nbsp;' + esc(n) + '</option>';
+      });
+    });
+    return h;
+  }
   /* Report data shared by the on-screen preview and the downloaded PDF:
      the C/F at the start of the period, the entries in date order, the
      totals and the closing balance. The filter chip only controls which
      rows and columns are displayed — it must NOT change the totals used
      for the Balance. Balance is ALWAYS C/F + full Income - full Expense
      for the whole period (respecting only the period, the account and
-     the open person's ledger, never the chip). */
-  function pdfModel(from, to, account, filter, person, groupByMonth){
+     the open person's ledger, never the chip). The category filter
+     (catSet — a {name: true} map, or null for All Categories) works
+     the same way for the Balance: it narrows the DISPLAYED entries
+     (and, while it is picked, the Total row sums only those shown
+     entries), but the Balance still uses the full period totals. */
+  function pdfModel(from, to, account, filter, person, groupByMonth, catSet){
     var cf;
     if(person){
       /* A person's ledger: only their entries, and the C/F starts from
@@ -3539,6 +3614,7 @@
       if(account && account !== "All" && e.account !== account) return false;
       if(filter === "expense" && e.type !== "expense") return false;
       if(filter === "income" && e.type !== "income") return false;
+      if(catSet && !catSet[e.category || ""]) return false;
       return true;
     }).sort(function(a,b){
       if(a.date !== b.date) return a.date < b.date ? -1 : 1;
@@ -3548,14 +3624,30 @@
     list.forEach(function(e){
       rows.push({kind: "entry", e: e});
     });
+    /* Total row: with no category filter it shows the full period
+       totals, exactly as before. With a category filter picked it
+       sums ONLY the displayed entries (the list above, after the
+       chip and the category filter) — the Balance below never uses
+       these, it always uses fullIn / fullOut. */
     var totIn = fullIn, totOut = fullOut;
+    if(catSet){
+      totIn = 0; totOut = 0;
+      list.forEach(function(e){
+        if(e.type === "income") totIn += +e.amount;
+        else totOut += +e.amount;
+      });
+      totIn = Math.round(totIn*100)/100;
+      totOut = Math.round(totOut*100)/100;
+    }
     /* Year mode only: group the displayed entries by calendar month
        (only months that have displayed entries, in calendar order).
        Each group carries that month's own income/expense totals, taken
        from its displayed entries — in All mode that is the month's full
        totals, in a single-type mode it is that type's month total,
-       which is the only amount column shown. The Grand Total and the
-       Balance still use the full-period totals above. */
+       which is the only amount column shown. The Grand Total uses
+       totIn / totOut (the full-period totals, or only the shown
+       entries while a category filter is picked); the Balance always
+       uses the full-period totals above. */
     var groups = null;
     var yearSummary = null;
     if(groupByMonth && filter !== "notes"){
@@ -3625,6 +3717,7 @@
           if((e.ledger || "") !== person) return false;
           if(e.date < from || e.date > to) return false;
           if(account && account !== "All" && e.account !== account) return false;
+          if(catSet && !catSet[e.category || ""]) return false;
           return !!((e.remarks || "").trim());
         }).map(function(e){
           return {date: e.date, text: e.remarks, createdAt: e.createdAt || 0};
@@ -3643,7 +3736,7 @@
     }
     return {
       cf: cf, rows: rows, totIn: totIn, totOut: totOut,
-      balance: Math.round((cf + totIn - totOut)*100)/100,
+      balance: Math.round((cf + fullIn - fullOut)*100)/100,
       empty: list.length === 0,
       filter: filter,
       notesList: notesList,
@@ -3948,6 +4041,7 @@
     pushNav();
     state.pdfFrom = ctx.from; state.pdfTo = ctx.to; state.pdfHeading = ctx.heading;
     state.pdfAccount = ctx.account; state.pdfBack = ctx.back; state.pdfFilter = "all";
+    state.pdfCategory = "all";
     state.pdfPeriod = ctx.period || "month";
     if(ctx.month) state.pdfMonth = ctx.month;
     if(ctx.year) state.pdfYear = ctx.year;
@@ -3993,7 +4087,14 @@
     var person = pdfLed;
     var rng = pdfCurrentRange();
     state.pdfFrom = rng.from; state.pdfTo = rng.to; state.pdfHeading = rng.heading;
-    var model = pdfModel(rng.from, rng.to, pdfAcct, state.pdfFilter, person, state.pdfPeriod === "year");
+    /* Category filter: a stored pick that no longer names a group or
+       category falls back to "All Categories" (no filtering). The
+       model is shared by the preview and the downloaded PDF, so the
+       PDF shows exactly the filtered entries, totals and Balance the
+       preview shows. */
+    if(!pdfCategoryValid()) state.pdfCategory = "all";
+    var catSet = pdfCategorySet();
+    var model = pdfModel(rng.from, rng.to, pdfAcct, state.pdfFilter, person, state.pdfPeriod === "year", catSet);
     var dispName = person || "Bakhshal";
     var html = "";
     /* Period tabs — Month | Year | Date Range (Excel sample layout) */
@@ -4028,6 +4129,12 @@
     html += '<div class="sel-row">' +
       '<select class="acct-select" id="pdfAcctSel" aria-label="Account filter">' + accountOptionsHTML(pdfAcct) + '</select>' +
       pdfPeriodBlock + '</div>';
+    /* Category filter — full-width dropdown directly under the
+       Account + period row: "All Categories", every category group
+       ("Marriage — All", …) and every individual category. Picking a
+       group or category narrows the table (and the PDF) to those
+       entries; the Balance stays on the full period totals. */
+    html += '<div class="pdf-cat-row"><select class="acct-select" id="pdfCatSel" aria-label="Category filter">' + pdfCategoryOptionsHTML(state.pdfCategory) + '</select></div>';
     html += pdfFilterChipsHTML(state.pdfFilter, "data-pdf-filter");
     html += pdfPreviewHTML(model, rng.heading, dispName, state.pdfGenerated);
     html += pdfFabsHTML();
@@ -4052,6 +4159,7 @@
       b.addEventListener("click", function(){ state.pdfFilter = b.getAttribute("data-pdf-filter"); render(); });
     });
     document.getElementById("pdfAcctSel").addEventListener("change", function(ev){ state.pdfAccount = ev.target.value; render(); });
+    document.getElementById("pdfCatSel").addEventListener("change", function(ev){ state.pdfCategory = ev.target.value; render(); });
 
     bindPdfFabs(model, rng.heading, dispName, state.pdfGenerated);
   }
@@ -7620,6 +7728,7 @@
     "Grand Total": "مجموعی کل",
     "Date": "تاریخ", "Description": "تفصیل", "Category": "زمرہ", "Category:": "زمرہ:",
     "Account": "اکاؤنٹ", "Accounts": "اکاؤنٹس", "All Accounts": "تمام اکاؤنٹس", "All": "تمام",
+    "All Categories": "تمام زمرے", "Category filter": "زمرہ فلٹر",
     "Account filter": "اکاؤنٹ فلٹر", "Month": "مہینہ", "Year": "سال",
     "Date range": "تاریخ کی حد", "Date Range": "تاریخ کی حد",
     "From": "سے", "To": "تک", "Today": "آج", "Close": "بند کریں",
