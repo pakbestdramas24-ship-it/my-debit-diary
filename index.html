@@ -211,6 +211,17 @@
   .ledger-pdf-btn svg{width:16px;height:16px;fill:var(--mint);flex:none}
   .ledger-pdf-btn:active{background:#22352b}
   body.light .ledger-pdf-btn:active{background:#dce8df}
+  /* Ledger detail — Delete Ledger button: sits at the very bottom of
+     the detail screen, below all entries and separated by a divider,
+     so it is clearly visible but well away from the everyday buttons
+     (PDF Report, +) and cannot be tapped by accident. Tapping it only
+     opens a confirmation popup; nothing is deleted until Delete is
+     tapped there. */
+  .ledger-delete-row{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:center}
+  .ledger-delete-btn{display:inline-flex;align-items:center;gap:7px;background:transparent;border:1.5px solid #a05a4e;color:var(--danger);border-radius:999px;padding:10px 26px;font-size:15.5px;font-weight:700;min-height:46px;cursor:pointer}
+  .ledger-delete-btn svg{width:17px;height:17px;fill:var(--danger);flex:none}
+  .ledger-delete-btn:active{background:#4a2c26}
+  body.light .ledger-delete-btn:active{background:#f6e3df}
   .day-card{border:1.5px solid #39423c;border-radius:10px;padding:8px 10px 7px;margin-bottom:10px}
   /* Monthly day cards: a tap on the card (outside an entry row) opens
      that date in the Daily view */
@@ -521,7 +532,7 @@
   .range-inputs label{flex:1;font-size:13.5px;color:var(--muted);display:block}
   .range-inputs input{width:100%;background:#141815;border:1.5px solid #39423c;border-radius:10px;color:var(--text);padding:10px;margin-top:5px;font-size:16px}
   .preview-page{background:#ffffff;color:#1c1c1c;border-radius:4px;padding:26px 20px 30px;min-height:420px}
-  .preview-page h3{margin:0;text-align:center;color:#0e8a75;font-size:19px;font-weight:700}
+  .preview-page h3{margin:0;text-align:center;color:#0e8a75;font-family:"Dancing Script","Segoe Script","Brush Script MT","Lucida Handwriting",cursive;font-size:26px;font-weight:700;line-height:1.15}
   .preview-page .pp-name{text-align:center;color:#6a1fa2;font-size:16.5px;font-weight:600;margin-top:5px;min-height:22px}
   .preview-page .pp-meta{text-align:center;color:#666;font-size:13px;margin-top:4px}
   .preview-page table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13.5px}
@@ -549,7 +560,7 @@
 
   /* PDF preview page (Monthly / Yearly / Report) */
   .pdf-page{background:#ffffff;color:#1c1c1c;border-radius:4px;padding:16px 8px 24px;margin:0 -8px}
-  .pdf-page h3{margin:0;text-align:center;color:#0e8a75;font-size:19px;font-weight:700;line-height:1.15}
+  .pdf-page h3{margin:0;text-align:center;color:#0e8a75;font-family:"Dancing Script","Segoe Script","Brush Script MT","Lucida Handwriting",cursive;font-size:26px;font-weight:700;line-height:1.15}
   .pdf-page .pp-name{text-align:center;color:#6a1fa2;font-size:13px;font-weight:600;margin-top:1px;line-height:1.2}
   /* Legacy script-style name in the PDF title block (kept unused: every
      report is now for one person, whose name keeps the purple style). */
@@ -1052,6 +1063,18 @@
     <div class="dup-actions">
       <button type="button" class="btn btn-ghost" id="bulkDelCancelBtn">Cancel</button>
       <button type="button" class="btn-danger" id="bulkDelConfirmBtn">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete ledger confirmation popup -->
+<div class="dup-overlay" id="ledgerDelOverlay" role="alertdialog" aria-modal="true" aria-labelledby="ledgerDelTitle" aria-describedby="ledgerDelMsg">
+  <div class="dup-card">
+    <h2 id="ledgerDelTitle">Delete Ledger?</h2>
+    <p id="ledgerDelMsg">Delete this ledger? All entries for this person will be deleted. This cannot be undone.</p>
+    <div class="dup-actions">
+      <button type="button" class="btn btn-ghost" id="ledgerDelCancelBtn">Cancel</button>
+      <button type="button" class="btn-danger" id="ledgerDelConfirmBtn">Delete</button>
     </div>
   </div>
 </div>
@@ -2405,6 +2428,56 @@
     persist(); closeBulkDel(); render(); toast("Entries deleted");
   });
 
+  /* ---------- DELETE A WHOLE LEDGER (one person) ----------
+     The Ledger detail screen carries a Delete Ledger button at its
+     very bottom. Tapping it only opens this confirmation popup —
+     nothing is removed until Delete is tapped here. On Delete, the
+     person AND everything that belongs to their ledger is removed in
+     one go: all of their entries, their name from the people list,
+     their opening balance, photo, icon and remarks. Other people's
+     ledgers and entries are untouched (every filter matches this
+     person's name only). The view returns to the people list, and
+     when the deleted person was the active ledger, the active ledger
+     switches to the first remaining person. */
+  var ledgerDelOverlay = document.getElementById("ledgerDelOverlay");
+  var ledgerDelMsg = document.getElementById("ledgerDelMsg");
+  var pendingLedgerDelete = "";
+  function closeLedgerDel(){ ledgerDelOverlay.classList.remove("open"); pendingLedgerDelete = ""; }
+  function openLedgerDel(name){
+    if(!name || ledgerNames.indexOf(name) === -1) return;
+    pendingLedgerDelete = name;
+    ledgerDelMsg.textContent = lang === "ur"
+      ? "یہ کھاتہ حذف کریں؟ اس شخص کے تمام اندراجات حذف ہو جائیں گے۔ یہ واپس نہیں ہو سکتا۔"
+      : "Delete this ledger? All entries for this person will be deleted. This cannot be undone.";
+    ledgerDelOverlay.classList.add("open");
+  }
+  document.getElementById("ledgerDelCancelBtn").addEventListener("click", closeLedgerDel);
+  ledgerDelOverlay.addEventListener("click", function(ev){ if(ev.target === ledgerDelOverlay) closeLedgerDel(); });
+  document.getElementById("ledgerDelConfirmBtn").addEventListener("click", function(){
+    var name = pendingLedgerDelete;
+    if(!name){ closeLedgerDel(); return; }
+    var wasActive = (activePerson() === name);
+    entries = entries.filter(function(e){ return (e.ledger || "") !== name; });
+    ledgerNames = ledgerNames.filter(function(n){ return n !== name; });
+    delete personNotes[name];
+    delete personPhotos[name];
+    delete personIcons[name];
+    delete personOpenings[name];
+    clearSelection();
+    /* Any view still pointing at the deleted person falls back to
+       the active ledger (resolveLedger), so just clear those picks. */
+    ["monthLedger","yearLedger","chartLedger","reportLedger","pdfPerson","searchLedger"].forEach(function(k){
+      if(state[k] === name) state[k] = "";
+    });
+    if(wasActive) state.activeLedger = ledgerNames.length ? ledgerNames[0] : "";
+    persist();
+    closeLedgerDel();
+    state.ledgerNameFilter = "";
+    state.ledgerView = "list";
+    render(); window.scrollTo(0,0);
+    toast("Ledger deleted");
+  });
+
   function bindEditButtons(){
     main.querySelectorAll("[data-edit]").forEach(function(b){
       b.addEventListener("click", function(){
@@ -3050,8 +3123,20 @@
     } else {
       html += '<p class="empty-note ledger-empty">No entries in this period.</p>';
     }
+    /* Delete Ledger — only on a real person's detail screen (never on
+       the combined "All" header). Placed at the very bottom, below
+       every entry and past a divider, so it is clearly visible but
+       not easy to tap by accident; tapping it opens a confirmation
+       popup first (see openLedgerDel). */
+    if(sel){
+      html += '<div class="ledger-delete-row"><button type="button" class="ledger-delete-btn" id="ledgerDeleteBtn" aria-label="Delete this ledger">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>' +
+        'Delete Ledger</button></div>';
+    }
     main.innerHTML = html;
     document.getElementById("ledgerPdfBtn").addEventListener("click", function(){ openPdfPreview(ledgerPdfContext()); });
+    var ledgerDeleteBtn = document.getElementById("ledgerDeleteBtn");
+    if(ledgerDeleteBtn) ledgerDeleteBtn.addEventListener("click", function(){ openLedgerDel(sel); });
     main.querySelectorAll("[data-avatar-edit]").forEach(function(el){
       el.addEventListener("click", function(ev){
         ev.stopPropagation();
@@ -4305,6 +4390,76 @@
     }catch(e){}
     return Promise.resolve(finish());
   }
+  /* ---------- app-title image for downloaded PDFs ----------
+     The report title "My Debit Diary" uses the same Dancing Script
+     handwriting as the top header. The hand-built PDFs only carry
+     Helvetica, so — exactly like the legacy name image above — the
+     title is rendered once in the webfont on a canvas and embedded
+     as a JPEG image (white background; the PDF page is white), in
+     the title block's teal, bold and upright like the header (the
+     header title is 26px; the PDF title is drawn at a 24pt size).
+     When the webfont cannot be loaded, the builders fall back to
+     the previous bold Helvetica title text. */
+  var appTitleImgCache = null;
+  function appTitleImage(){
+    if(appTitleImgCache) return Promise.resolve(appTitleImgCache);
+    function drawIt(){
+      var F = 120;
+      var font = "700 " + F + "px \"Dancing Script\"";
+      var word = "My Debit Diary";
+      var cv = document.createElement("canvas");
+      var ctx = cv.getContext("2d");
+      ctx.font = font;
+      ctx.letterSpacing = "1.4px";
+      var m = ctx.measureText(word);
+      var aL = m.actualBoundingBoxLeft || 0;
+      var aR = (m.actualBoundingBoxRight != null ? m.actualBoundingBoxRight : m.width);
+      var aA = m.actualBoundingBoxAscent || F;
+      var aD = (m.actualBoundingBoxDescent != null ? m.actualBoundingBoxDescent : F * 0.3);
+      var pad = 8;
+      cv.width = Math.ceil(aL + aR + pad * 2);
+      cv.height = Math.ceil(aA + aD + pad * 2);
+      ctx = cv.getContext("2d");
+      ctx.font = font;
+      ctx.letterSpacing = "1.4px";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.fillStyle = "#0e8a75";
+      ctx.fillText(word, pad + aL, pad + aA);
+      var b64 = String(cv.toDataURL("image/jpeg", 0.92)).split(",")[1] || "";
+      if(!b64) return null;
+      var bin = atob(b64);
+      var bytes = new Uint8Array(bin.length);
+      for(var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) & 255;
+      var sc = 24 / F;
+      return { bytes: bytes, pxW: cv.width, pxH: cv.height,
+        wPt: cv.width * sc, hPt: cv.height * sc,
+        inkWPt: (aL + aR) * sc, inkLeftPt: pad * sc,
+        basePt: (aD + pad) * sc };
+    }
+    function finish(){
+      var img = null;
+      try{ img = drawIt(); }catch(e){}
+      if(img) appTitleImgCache = img;
+      return img;
+    }
+    try{
+      if(document.fonts && document.fonts.load){
+        return Promise.race([
+          document.fonts.load("700 120px \"Dancing Script\"", "My Debit Diary").then(function(){ return true; }, function(){ return false; }),
+          new Promise(function(res){ setTimeout(function(){ res(false); }, 2500); })
+        ]).then(function(ok){
+          if(!ok && document.fonts.check && !document.fonts.check("700 120px \"Dancing Script\"")) return null;
+          return finish();
+        });
+      }
+    }catch(e){}
+    return Promise.resolve(finish());
+  }
+  /* Both script-font images (report title + legacy name) ready. */
+  function scriptImagesReady(){
+    return Promise.all([bakhshalNameImage(), appTitleImage()]).then(function(){});
+  }
   /* ---------- styled PDF (drawn to match the on-screen preview) ---------- */
   var HELV_W = [278,278,355,556,556,889,667,222,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,222,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
   function helvWidth(str, size){
@@ -4330,6 +4485,7 @@
   function buildStyledPDF(model, heading, name, genStamp){
     var dispName = name ? name : "Bakhshal";
     var bakhImg = (dispName === "Bakhshal" && bakhshalImgCache) ? bakhshalImgCache : null;
+    var titleImg = appTitleImgCache;
     var PW = 595, PH = 842, ML = 30, CW = PW - 60;
     /* The table adapts to the filter chip: Expense or Income alone
        drops the other amount column; Notes drops the table entirely. */
@@ -4431,8 +4587,16 @@
     }
     var DARK = [0.11, 0.11, 0.11];
     var y;
-    fill(0.055, 0.541, 0.459);
-    txt("My Debit Diary", PW/2, PH - 50, "F2", 17, "center");
+    if(titleImg){
+      /* App title in the Dancing Script handwriting (same as the
+         header and the preview), embedded as an image — centred on
+         the title block, its baseline sitting where the old bold
+         title text baseline was. */
+      ops.push("q " + n2(titleImg.wPt) + " 0 0 " + n2(titleImg.hPt) + " " + n2(PW/2 - titleImg.inkWPt/2 - titleImg.inkLeftPt) + " " + n2(PH - 50 - titleImg.basePt) + " cm /ImT Do Q");
+    } else {
+      fill(0.055, 0.541, 0.459);
+      txt("My Debit Diary", PW/2, PH - 50, "F2", 17, "center");
+    }
     var headY = PH - 67;
     if(dispName){
       if(dispName === "Bakhshal"){
@@ -4640,6 +4804,7 @@
     }
     pages.push(ops.join("\n"));
     var imgObj = bakhImg ? 5 + pages.length*2 : 0;
+    var titleObj = titleImg ? 5 + pages.length*2 + (imgObj ? 1 : 0) : 0;
     var bytes = [], offsets = {};
     function pushStr(s){ var b = winAnsiBytes(s); for(var j=0;j<b.length;j++) bytes.push(b[j]); }
     function beginObj(n){ offsets[n] = bytes.length; pushStr(n + " 0 obj\n"); }
@@ -4653,7 +4818,14 @@
     for(var q=0;q<pages.length;q++){
       var pageObj = 5 + q*2, contentObj = pageObj + 1;
       beginObj(pageObj);
-      pushStr("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>" + (imgObj && q === 0 ? " /XObject << /ImB " + imgObj + " 0 R >>" : "") + " >> /Contents " + contentObj + " 0 R >>\nendobj\n");
+      var xo = "";
+      if(q === 0 && (imgObj || titleObj)){
+        xo = " /XObject <<";
+        if(imgObj) xo += " /ImB " + imgObj + " 0 R";
+        if(titleObj) xo += " /ImT " + titleObj + " 0 R";
+        xo += " >>";
+      }
+      pushStr("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>" + xo + " >> /Contents " + contentObj + " 0 R >>\nendobj\n");
       var streamBytes = winAnsiBytes(pages[q]);
       beginObj(contentObj);
       pushStr("<< /Length " + streamBytes.length + " >>\nstream\n");
@@ -4666,7 +4838,13 @@
       for(var ib=0;ib<bakhImg.bytes.length;ib++) bytes.push(bakhImg.bytes[ib]);
       pushStr("\nendstream\nendobj\n");
     }
-    var totalObjs = 4 + pages.length*2 + (imgObj ? 1 : 0);
+    if(titleObj){
+      beginObj(titleObj);
+      pushStr("<< /Type /XObject /Subtype /Image /Width " + titleImg.pxW + " /Height " + titleImg.pxH + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + titleImg.bytes.length + " >>\nstream\n");
+      for(var it=0;it<titleImg.bytes.length;it++) bytes.push(titleImg.bytes[it]);
+      pushStr("\nendstream\nendobj\n");
+    }
+    var totalObjs = 4 + pages.length*2 + (imgObj ? 1 : 0) + (titleObj ? 1 : 0);
     var xrefPos = bytes.length;
     pushStr("xref\n0 " + (totalObjs+1) + "\n0000000000 65535 f \n");
     for(var o=1;o<=totalObjs;o++){
@@ -4682,13 +4860,13 @@
     return "my-debit-diary-" + (slug || "report") + ".pdf";
   }
   function downloadStyledPDF(model, heading, name, genStamp){
-    bakhshalNameImage().then(function(){
+    scriptImagesReady().then(function(){
       downloadBlob(pdfFileName(heading), buildStyledPDF(model, heading, name, genStamp));
       toast("PDF downloaded ✓");
     });
   }
   function shareStyledPDF(model, heading, name, genStamp){
-    bakhshalNameImage().then(function(){
+    scriptImagesReady().then(function(){
       var blob = buildStyledPDF(model, heading, name, genStamp);
       var shared = false;
       try{
@@ -4715,6 +4893,7 @@
   function buildChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets){
     var dispName = name ? name : "Bakhshal";
     var bakhImg = (dispName === "Bakhshal" && bakhshalImgCache) ? bakhshalImgCache : null;
+    var titleImg = appTitleImgCache;
     var PW = 595, PH = 842, ML = 30, CW = PW - 60;
     var pages = [], ops = [];
     function n2(v){ return Math.round(v * 100) / 100; }
@@ -4769,8 +4948,16 @@
       });
     }
     var DARK = [0.11, 0.11, 0.11];
-    fill(0.055, 0.541, 0.459);
-    txt("My Debit Diary", PW / 2, PH - 50, "F2", 17, "center");
+    if(titleImg){
+      /* App title in the Dancing Script handwriting (same as the
+         header and the preview), embedded as an image — centred on
+         the title block, its baseline sitting where the old bold
+         title text baseline was. */
+      ops.push("q " + n2(titleImg.wPt) + " 0 0 " + n2(titleImg.hPt) + " " + n2(PW / 2 - titleImg.inkWPt / 2 - titleImg.inkLeftPt) + " " + n2(PH - 50 - titleImg.basePt) + " cm /ImT Do Q");
+    } else {
+      fill(0.055, 0.541, 0.459);
+      txt("My Debit Diary", PW / 2, PH - 50, "F2", 17, "center");
+    }
     var headY = PH - 67;
     if(dispName){
       if(dispName === "Bakhshal"){
@@ -4901,6 +5088,7 @@
     }
     pages.push(ops.join("\n"));
     var imgObj = bakhImg ? 5 + pages.length * 2 : 0;
+    var titleObj = titleImg ? 5 + pages.length * 2 + (imgObj ? 1 : 0) : 0;
     var bytes = [], offsets = {};
     function pushStr(s){ var b = winAnsiBytes(s); for(var j = 0; j < b.length; j++) bytes.push(b[j]); }
     function beginObj(nn){ offsets[nn] = bytes.length; pushStr(nn + " 0 obj\n"); }
@@ -4914,7 +5102,14 @@
     for(var q = 0; q < pages.length; q++){
       var pageObj = 5 + q * 2, contentObj = pageObj + 1;
       beginObj(pageObj);
-      pushStr("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>" + (imgObj && q === 0 ? " /XObject << /ImB " + imgObj + " 0 R >>" : "") + " >> /Contents " + contentObj + " 0 R >>\nendobj\n");
+      var xo = "";
+      if(q === 0 && (imgObj || titleObj)){
+        xo = " /XObject <<";
+        if(imgObj) xo += " /ImB " + imgObj + " 0 R";
+        if(titleObj) xo += " /ImT " + titleObj + " 0 R";
+        xo += " >>";
+      }
+      pushStr("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>" + xo + " >> /Contents " + contentObj + " 0 R >>\nendobj\n");
       var streamBytes = winAnsiBytes(pages[q]);
       beginObj(contentObj);
       pushStr("<< /Length " + streamBytes.length + " >>\nstream\n");
@@ -4927,7 +5122,13 @@
       for(var ib = 0; ib < bakhImg.bytes.length; ib++) bytes.push(bakhImg.bytes[ib]);
       pushStr("\nendstream\nendobj\n");
     }
-    var totalObjs = 4 + pages.length * 2 + (imgObj ? 1 : 0);
+    if(titleObj){
+      beginObj(titleObj);
+      pushStr("<< /Type /XObject /Subtype /Image /Width " + titleImg.pxW + " /Height " + titleImg.pxH + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + titleImg.bytes.length + " >>\nstream\n");
+      for(var it = 0; it < titleImg.bytes.length; it++) bytes.push(titleImg.bytes[it]);
+      pushStr("\nendstream\nendobj\n");
+    }
+    var totalObjs = 4 + pages.length * 2 + (imgObj ? 1 : 0) + (titleObj ? 1 : 0);
     var xrefPos = bytes.length;
     pushStr("xref\n0 " + (totalObjs + 1) + "\n0000000000 65535 f \n");
     for(var o = 1; o <= totalObjs; o++){
@@ -4939,13 +5140,13 @@
     return new Blob([new Uint8Array(bytes)], {type: "application/pdf"});
   }
   function downloadChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets){
-    bakhshalNameImage().then(function(){
+    scriptImagesReady().then(function(){
       downloadBlob(pdfFileName(heading), buildChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets));
       toast("PDF downloaded ✓");
     });
   }
   function shareChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets){
-    bakhshalNameImage().then(function(){
+    scriptImagesReady().then(function(){
       var blob = buildChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets);
       var shared = false;
       try{
@@ -5085,6 +5286,7 @@
     function isOpen(el){ return el && el.classList.contains("open"); }
     if(isOpen(dupOverlay)) return closeDupWarning;
     if(isOpen(bulkDelOverlay)) return closeBulkDel;
+    if(isOpen(ledgerDelOverlay)) return closeLedgerDel;
     if(isOpen(calOverlay)) return closeCalendar;
     if(isOpen(rangeOverlay)) return closeRangeCalendar;
     if(isOpen(categoryOverlay)) return function(){ categoryOverlay.classList.remove("open"); };
@@ -7576,6 +7778,7 @@
     /* Duplicate / bulk-delete popups and the selection bar */
     setText("dupTitle", "Duplicate Entry?"); setText("dupCancelBtn", "Cancel"); setText("dupSaveBtn", "Save Anyway");
     setText("bulkDelTitle", "Delete Entries?"); setText("bulkDelCancelBtn", "Cancel"); setText("bulkDelConfirmBtn", "Delete");
+    setText("ledgerDelTitle", "Delete Ledger?"); setText("ledgerDelCancelBtn", "Cancel"); setText("ledgerDelConfirmBtn", "Delete");
     setText("selCancelBtn", "Cancel"); setText("selDeleteBtn", "Delete");
     /* Calendars */
     var weekUr = ["پیر","منگل","بدھ","جمعرات","جمعہ","ہفتہ","اتوار"];
