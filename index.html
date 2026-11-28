@@ -205,6 +205,18 @@
   .month-range-row.ledger-range{margin-bottom:7px}
   .month-range-row.ledger-range .range-btn{min-height:32px;padding:4px 8px;font-size:13.5px}
   .month-range-row.ledger-range .range-clear-btn{width:32px;height:32px;min-height:32px}
+  /* Ledger detail — period selector and Second Category filter share
+     ONE row: the date / period selector on the LEFT, the Second
+     Category dropdown on the RIGHT (the app's side-by-side row
+     setting, same compact size as the Monthly / PDF filter rows). */
+  .ledger-filter-row{display:flex;gap:8px;align-items:stretch;margin-bottom:7px}
+  .ledger-filter-row>.period-row,.ledger-filter-row>.month-range-row{flex:1.15 1 0;min-width:0;margin-bottom:0}
+  .ledger-filter-row>.acct-select{flex:1 1 0;min-width:0;max-width:none;min-height:34px;font-size:13.5px;padding:3px 5px;border-radius:8px}
+  .ledger-filter-row .period-nav{width:100%;min-width:0}
+  .ledger-filter-row .period-nav .period-label{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ledger-filter-row .range-btn{min-width:0}
+  .ledger-filter-row .range-btn .rb-label{font-size:12.5px}
+  .ledger-filter-row .range-btn .rb-value{font-size:12.5px}
   .empty-note.ledger-empty{font-size:14px;padding:10px 6px;line-height:1.35}
   /* Ledger detail — PDF report button (opens this person's report).
      The Delete button shares this row: Delete sits on the left,
@@ -2090,6 +2102,7 @@
     ledgerRangeFrom: "",
     ledgerRangeTo: "",
     ledgerRangeActive: false,
+    ledgerSecondCat: "all",
     pdfPerson: "",
     notesMonth: todayKey().slice(0,7),
     noteMode: "list",
@@ -2812,6 +2825,24 @@
       // balanceBefore(key) is the balance at the start of that day
       // (excluding that day's entries), so the day-end Balance adds them:
       var endBal = monthBalanceBefore(key, acct, led) + dIncT - dExpT;
+      /* With a Second Category picked, the day card's own Income /
+         Expense totals above show only the filtered entries, but its
+         Balance must stay the TRUE running balance for that date —
+         built from ALL of the person's entries (full data, ignoring
+         the Second Category filter, account and ledger still
+         applying), so it always reconciles with the summary Balance.
+         Adding only the day's filtered entries would skip the day's
+         filtered-out entries (e.g. a Rs100 entry on the same day)
+         and the card would come out Rs100 too high. */
+      if(scKey){
+        var fullDayList = entries.filter(function(e){
+          if(e.date !== key) return false;
+          if(acct !== "All" && e.account !== acct) return false;
+          if(led && (e.ledger || "") !== led) return false;
+          return true;
+        });
+        endBal = monthBalanceBefore(key, acct, led) + sumType(fullDayList,"income") - sumType(fullDayList,"expense");
+      }
       html += '<div class="day-card tap-day" data-goto-day="'+key+'" data-day-sel="'+key+'" role="button" aria-label="Open this date in Daily view">' + dayTickHTML(key, list) + '<div class="day-card-date">'+DAYS_S[dd.getDay()]+', '+dd.getDate()+' '+MONTHS_S[dd.getMonth()]+' '+dd.getFullYear()+'</div>';
       html += '<div class="day-cols"><div class="day-col-head">Income (Credit)</div><div class="day-col-head right">Expense (Debit)</div>';
       html += '<div>' + dInc.map(function(e){
@@ -3029,6 +3060,7 @@
         pushNav();
         state.ledgerNameFilter = t.getAttribute("data-person");
         state.ledgerView = "detail";
+        state.ledgerSecondCat = "all";
         state.ledgerPeriod = "month";
         state.ledgerMonth = todayKey().slice(0,7);
         state.ledgerYear = new Date().getFullYear();
@@ -3103,19 +3135,53 @@
     } else {
       startCF = balanceBefore(startKey, "All");
     }
-    var list = allList.filter(inPeriod);
-    var running = startCF, totIn = 0, totOut = 0;
+    /* Second Category filter (state.ledgerSecondCat): "all" (the
+       default, no filtering) or one of the free-form second-category
+       values used in this person's entries — the same values the
+       PDF Report's and Monthly view's dropdowns offer. A stored pick
+       that this person no longer uses falls back to "all". */
+    var scValuesL = pdfSecondCatValues(sel);
+    if(state.ledgerSecondCat !== "all" && scValuesL.indexOf(state.ledgerSecondCat) === -1) state.ledgerSecondCat = "all";
+    var scKeyL = state.ledgerSecondCat !== "all" ? state.ledgerSecondCat.trim().toLowerCase() : "";
+    /* Full period entries: the header C/F and Balance are always
+       built from these, whether or not a Second Category is picked. */
+    var periodList = allList.filter(inPeriod);
+    var periodTotIn = sumType(periodList,"income"), periodTotOut = sumType(periodList,"expense");
+    /* The entries actually shown in the day cards and summed in the
+       header Credit / Debit: with no Second Category picked, the
+       period entries exactly as before; with one picked, every entry
+       carrying that second category across ALL dates — the period
+       tabs do not restrict it, exactly like the PDF Report's and
+       Monthly view's filter. */
+    var list = scKeyL ? allList.filter(function(e){
+      return String(e.secondCat || "").trim().toLowerCase() === scKeyL;
+    }) : periodList;
+    var totIn = sumType(list,"income"), totOut = sumType(list,"expense");
+    /* Header Balance: always the FULL period closing balance
+       (C/F + full period Income − full period Expense) — it never
+       changes with the Second Category filter; only Credit / Debit
+       above follow the shown (filtered) entries. */
+    var running = Math.round((startCF + periodTotIn - periodTotOut)*100)/100;
+    /* True day-end balances, built from ALL of this ledger's entries
+       (the person's opening balance plus every entry up to that
+       date, ignoring both the period and the Second Category
+       filter): a shown day card's Balance is the real balance at
+       the end of that date, so filtered-out entries on the same or
+       earlier days still count. For days inside the selected period
+       with no filter picked this is exactly the running balance the
+       old period-only accumulation produced. */
+    var dayEndBal = {};
+    var fullRun = sel ? personOpening(sel) : opening;
+    allList.forEach(function(e){
+      fullRun += signed(e);
+      dayEndBal[e.date] = Math.round(fullRun*100)/100;
+    });
     /* Entries are grouped by day into day cards like the Monthly view's
-       (user's request — the flat entries list was removed). Entries are in
-       date order, oldest first, so the running balance left after each
-       day's last entry is that day's closing Balance. */
-    var byDay = {}, dayOrder = [], dayEndBal = {};
+       (user's request — the flat entries list was removed). */
+    var byDay = {}, dayOrder = [];
     list.forEach(function(e){
-      if(e.type==="income") totIn += +e.amount; else totOut += +e.amount;
-      running += signed(e);
       if(!byDay[e.date]){ byDay[e.date] = []; dayOrder.push(e.date); }
       byDay[e.date].push(e);
-      dayEndBal[e.date] = running;
     });
     var cards = "";
     dayOrder.slice().reverse().forEach(function(key){
@@ -3165,25 +3231,34 @@
       '<button type="button" data-ltab="month"'+(period==="month"?' class="sel"':"")+'>Month</button>' +
       '<button type="button" data-ltab="year"'+(period==="year"?' class="sel"':"")+'>Year</button>' +
       '<button type="button" data-ltab="range"'+(period==="range"?' class="sel"':"")+'>Date range</button></div>';
-    /* Period selector for the active tab */
+    /* Period selector for the active tab, with the Second Category
+       filter alongside it in the SAME row: the date / period selector
+       on the left, the Second Category dropdown on the right (the
+       app's side-by-side row setting). The dropdown offers "All"
+       plus the second-category values used in this person's entries;
+       picking one shows its entries across ALL dates (the period
+       tabs do not restrict it). */
+    var periodBlockL = "";
     if(period === "month"){
       var lp = state.ledgerMonth.split("-");
-      html += '<div class="period-row monthly-compact ledger-period"><div class="period-nav">' +
+      periodBlockL = '<div class="period-row monthly-compact ledger-period"><div class="period-nav">' +
         '<button class="nav-arrow" data-lmnav="-1" aria-label="Previous month">‹</button>' +
         '<span class="period-label">'+MONTHS[+lp[1]-1]+' '+lp[0]+'</span>' +
         '<button class="nav-arrow" data-lmnav="1" aria-label="Next month">›</button></div></div>';
     } else if(period === "year"){
-      html += '<div class="period-row yearly-compact ledger-period"><div class="period-nav">' +
+      periodBlockL = '<div class="period-row yearly-compact ledger-period"><div class="period-nav">' +
         '<button class="nav-arrow" data-lynav="-1" aria-label="Previous year">‹</button>' +
         '<span class="period-label">'+state.ledgerYear+'</span>' +
         '<button class="nav-arrow" data-lynav="1" aria-label="Next year">›</button></div></div>';
     } else {
       var calSvgL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10zM5 8V6h14v2H5z"/></svg>';
       var rangeLabelL = rangeOn ? (keyToDisplay(state.ledgerRangeFrom) + " – " + keyToDisplay(state.ledgerRangeTo)) : "All entries";
-      html += '<div class="month-range-row ledger-range"><button type="button" class="range-btn'+(rangeOn?" active":"")+'" id="ledgerRangeBtn" aria-label="Pick a date range">' +
+      periodBlockL = '<div class="month-range-row ledger-range"><button type="button" class="range-btn'+(rangeOn?" active":"")+'" id="ledgerRangeBtn" aria-label="Pick a date range">' +
         '<span class="rb-label">Date range</span><span class="rb-value">'+esc(rangeLabelL)+'</span>' + calSvgL + '</button>' +
         (rangeOn ? '<button type="button" class="range-clear-btn" id="ledgerRangeClear" aria-label="Clear date range" title="Clear date range">✕</button>' : '') + '</div>';
     }
+    html += '<div class="ledger-filter-row">' + periodBlockL +
+      '<select class="acct-select" id="ledgerSecondCatSel" aria-label="Second Category filter">' + pdfSecondCatOptionsHTML(state.ledgerSecondCat, scValuesL) + '</select></div>';
     /* PDF button — opens the PDF Report for this ledger (this person's
        name and only their entries) for the period selected above.
        The Delete button shares this row on the left (only on a real
@@ -3198,6 +3273,8 @@
       'PDF Report</button></div>';
     if(list.length){
       html += cards;
+    } else if(scKeyL) {
+      html += '<p class="empty-note ledger-empty">No entries found.</p>';
     } else if(sel) {
       html += '<p class="empty-note ledger-empty">No entries for '+esc(sel)+' in this period. Tap the "+" button to add an entry for them.</p>';
     } else {
@@ -3237,6 +3314,8 @@
     main.querySelectorAll("[data-lynav]").forEach(function(b){
       b.addEventListener("click", function(){ state.ledgerYear += +b.getAttribute("data-lynav"); render(); });
     });
+    var lScSel = document.getElementById("ledgerSecondCatSel");
+    if(lScSel) lScSel.addEventListener("change", function(ev){ state.ledgerSecondCat = ev.target.value; render(); });
     var lRangeBtn = document.getElementById("ledgerRangeBtn");
     if(lRangeBtn) lRangeBtn.addEventListener("click", function(){ openRangeCalendar("ledger"); });
     var lRangeClear = document.getElementById("ledgerRangeClear");
