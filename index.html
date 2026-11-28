@@ -346,6 +346,8 @@
   .icon-pick .ip-initial{font-size:20px;font-weight:700;line-height:1.15}
   [data-avatar-edit]{cursor:pointer;border-radius:50%;flex:0 0 auto}
   [data-avatar-edit]:active{opacity:.75}
+  [data-person-edit]{cursor:pointer}
+  [data-person-edit]:active{opacity:.7}
   .person-detail{display:flex;align-items:flex-start;gap:10px;background:var(--card);border-radius:8px;padding:8px 10px 8px;margin:0 0 8px}
   .person-detail .person-name{font-size:17px;line-height:1.2;font-weight:700}
   .person-detail .person-sub{font-size:12.5px;margin-top:1px;line-height:1.25;color:var(--muted)}
@@ -1146,7 +1148,7 @@
 <div class="overlay" id="personOverlay" role="dialog" aria-modal="true" aria-label="Add a person">
   <div class="sheet person-sheet">
     <button class="sheet-close" id="closePersonBtn" aria-label="Close"><span>⌄</span></button>
-    <h2 class="sheet-title">Add a Person</h2>
+    <h2 class="sheet-title" id="personSheetTitle">Add a Person</h2>
     <div class="error-msg" id="personError"></div>
     <div class="person-photo-row">
       <button type="button" class="avatar-picker" id="personAvatarBtn" aria-label="Add a photo for this person">
@@ -2966,7 +2968,11 @@
     main.innerHTML = html;
     document.getElementById("addPersonBtn").addEventListener("click", openPersonSheet);
     main.querySelectorAll("[data-person]").forEach(function(t){
+      var lpFired = false, lpTimer = null;
       function openTile(){
+        /* The click that follows a long-press is swallowed: the
+           long-press already opened the Edit Person sheet. */
+        if(lpFired){ lpFired = false; return; }
         pushNav();
         state.ledgerNameFilter = t.getAttribute("data-person");
         state.ledgerView = "detail";
@@ -2978,6 +2984,18 @@
       t.addEventListener("click", openTile);
       t.addEventListener("keydown", function(ev){
         if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); openTile(); }
+      });
+      /* Long-press (0.55s) on a tile opens the Edit Person sheet for
+         that person — the same sheet as Add a Person, pre-filled with
+         their name, Opening Balance and remarks. A plain tap still
+         opens their ledger, exactly as before. */
+      t.addEventListener("pointerdown", function(ev){
+        if(ev.target.closest && ev.target.closest("[data-tile-edit]")) return;
+        lpFired = false;
+        lpTimer = setTimeout(function(){ lpFired = true; openEditPersonSheet(t.getAttribute("data-person")); }, 550);
+      });
+      ["pointerup","pointerleave","pointercancel"].forEach(function(evName){
+        t.addEventListener(evName, function(){ if(lpTimer){ clearTimeout(lpTimer); lpTimer = null; } });
       });
     });
     main.querySelectorAll("[data-tile-edit]").forEach(function(el){
@@ -3080,7 +3098,7 @@
       html += '<div class="person-detail">' +
         '<span class="tile-avatar-wrap"><span data-avatar-edit="'+esc(sel)+'" role="button" aria-label="Change photo for '+esc(sel)+'" title="Change photo">'+avatarHTML(sel, "large")+'</span>' +
         '<button type="button" class="tile-pencil" data-avatar-edit="'+esc(sel)+'" aria-label="Change photo for '+esc(sel)+'" title="Change photo">✎</button></span>' +
-        '<div class="pd-right"><div class="pd-name-row"><span class="person-name">'+esc(sel)+'</span>' +
+        '<div class="pd-right"><div class="pd-name-row"><span class="person-name" data-person-edit="'+esc(sel)+'" role="button" tabindex="0" title="Tap to edit" aria-label="Edit '+esc(sel)+'">'+esc(sel)+'</span>' +
         (selRem ? '<span class="person-sub">'+esc(selRem)+'</span>' : '') + '</div>' +
         pdSummary + '</div></div>';
     } else {
@@ -3140,6 +3158,16 @@
       el.addEventListener("click", function(ev){
         ev.stopPropagation();
         openPhotoPicker(el.getAttribute("data-avatar-edit"));
+      });
+    });
+    /* Tapping the person's NAME in the header opens the Edit Person
+       sheet (the Add a Person sheet, pre-filled) — this is how an
+       existing person's name, Opening Balance and remarks are changed
+       after they have been added. */
+    main.querySelectorAll("[data-person-edit]").forEach(function(el){
+      el.addEventListener("click", function(){ openEditPersonSheet(el.getAttribute("data-person-edit")); });
+      el.addEventListener("keydown", function(ev){
+        if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); openEditPersonSheet(el.getAttribute("data-person-edit")); }
       });
     });
     main.querySelectorAll("[data-ltab]").forEach(function(b){
@@ -6022,6 +6050,11 @@
   var CAMERA_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2L7.17 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3.17L15 2H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10z"/></svg>';
   var pendingPhoto = "";
   var pendingIcon = "";
+  /* When the sheet is opened for an EXISTING person (Edit Person),
+     editingPerson holds that person's current name; "" means the
+     sheet is in Add a Person mode. */
+  var editingPerson = "";
+  var personSheetTitle = document.getElementById("personSheetTitle");
   /* The icon picker was removed from the Add a Person form at the user's
      request: a new person is added with a photo or their initial letter
      only. Icons people already have are kept (personIcons / PERSON_ICONS
@@ -6046,13 +6079,37 @@
   personAvatarBtn.addEventListener("click", function(){ openPhotoPicker("__new__"); });
   personPhotoRemove.addEventListener("click", function(){ pendingPhoto = ""; syncPersonAvatarPicker(); });
   function openPersonSheet(){
+    editingPerson = "";
+    personSheetTitle.textContent = tr("Add a Person");
+    personOverlay.setAttribute("aria-label", "Add a person");
     personError.classList.remove("show"); personError.textContent = "";
     personNameInput.value = ""; personOpeningInput.value = ""; personRemarksInput.value = "";
     pendingPhoto = ""; pendingIcon = ""; syncPersonAvatarPicker();
     personOverlay.classList.add("open");
     setTimeout(function(){ personNameInput.focus(); }, 60);
   }
-  function closePersonSheet(){ personOverlay.classList.remove("open"); }
+  /* Edit Person — the SAME sheet, opened for an existing person: the
+     title changes to "Edit Person" and every field is pre-filled with
+     what the person already has (name, Opening Balance, remarks and
+     photo/icon), so saving updates them in place instead of adding
+     anyone new. Opened by tapping the person's name in their Ledger
+     detail header, or by long-pressing their People tile. */
+  function openEditPersonSheet(name){
+    if(!name || ledgerNames.indexOf(name) === -1) return;
+    editingPerson = name;
+    personSheetTitle.textContent = tr("Edit Person");
+    personOverlay.setAttribute("aria-label", "Edit person");
+    personError.classList.remove("show"); personError.textContent = "";
+    personNameInput.value = name;
+    personOpeningInput.value = (typeof personOpenings[name] === "number") ? String(personOpenings[name]) : "";
+    personRemarksInput.value = personNotes[name] || "";
+    pendingPhoto = personPhotos[name] || "";
+    pendingIcon = personIcons[name] || "";
+    syncPersonAvatarPicker();
+    personOverlay.classList.add("open");
+    setTimeout(function(){ personNameInput.focus(); }, 60);
+  }
+  function closePersonSheet(){ personOverlay.classList.remove("open"); editingPerson = ""; }
   document.getElementById("closePersonBtn").addEventListener("click", closePersonSheet);
   document.getElementById("cancelPersonBtn").addEventListener("click", closePersonSheet);
   personOverlay.addEventListener("click", function(ev){ if(ev.target===personOverlay) closePersonSheet(); });
@@ -6071,6 +6128,60 @@
     var obVal = obRaw === "" ? 0 : parseFloat(obRaw);
     if(isNaN(obVal) || !isFinite(obVal)) obVal = 0;
     obVal = Math.round(obVal*100)/100;
+    if(editingPerson){
+      /* ----- Edit Person save: update the existing person in place -- */
+      var oldName = editingPerson;
+      /* Renaming onto a DIFFERENT existing person is not allowed —
+         that would merge two people's ledgers into one. */
+      var clash = null;
+      ledgerNames.forEach(function(n){ if(n !== oldName && n.toLowerCase() === name.toLowerCase()) clash = n; });
+      if(clash){
+        personError.textContent = tr("A person with this name is already in the list.");
+        personError.classList.add("show");
+        personNameInput.focus();
+        return;
+      }
+      var newName = name;
+      if(newName !== oldName){
+        /* Rename: move the name everywhere it is used as a key — the
+           people list, every entry's ledger, the per-person maps
+           (notes / photos / icons / openings) and any view or picker
+           still pointing at the old name, active ledger included. */
+        ledgerNames = ledgerNames.map(function(n){ return n === oldName ? newName : n; });
+        entries.forEach(function(e){ if((e.ledger || "") === oldName) e.ledger = newName; });
+        [personNotes, personPhotos, personIcons, personOpenings].forEach(function(map){
+          if(Object.prototype.hasOwnProperty.call(map, oldName)){ map[newName] = map[oldName]; delete map[oldName]; }
+        });
+        if(state.activeLedger === oldName) state.activeLedger = newName;
+        ["monthLedger","yearLedger","chartLedger","reportLedger","pdfPerson","searchLedger"].forEach(function(k){
+          if(state[k] === oldName) state[k] = newName;
+        });
+        if(state.ledgerNameFilter === oldName) state.ledgerNameFilter = newName;
+      }
+      /* Remarks: in Edit mode the field IS the person's remarks —
+         what is typed replaces them, clearing the field clears them. */
+      var remE = personRemarksInput.value.trim();
+      if(remE) personNotes[newName] = remE; else delete personNotes[newName];
+      /* Opening Balance: a typed value replaces theirs (typing 0
+         clears it); leaving the field BLANK keeps the balance they
+         already have — editing, even a photo-only change, never
+         wipes it to 0 by accident. The new value flows into their
+         C/F and Balance everywhere because every view reads
+         personOpenings through personOpening(). */
+      if(obRaw !== ""){
+        if(obVal) personOpenings[newName] = obVal; else delete personOpenings[newName];
+      }
+      /* Photo / icon: the picker was pre-filled with what the person
+         already has, so whatever it holds now is what they end up
+         with — a new pick replaces it, Remove clears it, and leaving
+         it untouched keeps it exactly as it was. */
+      if(pendingPhoto) personPhotos[newName] = pendingPhoto; else delete personPhotos[newName];
+      if(pendingIcon) personIcons[newName] = pendingIcon; else delete personIcons[newName];
+      persist();
+      closePersonSheet(); render();
+      toast("Person updated ✓");
+      return;
+    }
     var existing = null;
     ledgerNames.forEach(function(n){ if(n.toLowerCase() === name.toLowerCase()) existing = n; });
     if(existing){
@@ -7498,6 +7609,8 @@
     "Back": "واپس", "Add new entry": "نیا اندراج شامل کریں", "New note": "نیا نوٹ",
     "Open PDF report": "PDF رپورٹ کھولیں", "Add a person": "ایک شخص شامل کریں",
     "+ Add person": "+ شخص شامل کریں", "Add a Person": "ایک شخص شامل کریں",
+    "Edit Person": "شخص میں ترمیم کریں",
+    "A person with this name is already in the list.": "اس نام کا شخص پہلے سے فہرست میں ہے۔",
     "People": "لوگ", "Balance": "بیلنس",
     "Income (Credit)": "آمدنی (کریڈٹ)", "Expense (Debit)": "خرچ (ڈیبٹ)",
     "Income": "آمدنی", "Expense": "خرچ", "Credit": "کریڈٹ", "Debit": "ڈیبٹ",
@@ -7796,7 +7909,7 @@
     if(rf[1]) rf[1].textContent = tr("To");
     /* Add a Person sheet */
     var pt = document.querySelector("#personOverlay .sheet-title");
-    if(pt) pt.textContent = tr("Add a Person");
+    if(pt) pt.textContent = tr(editingPerson ? "Edit Person" : "Add a Person");
     var pr = document.querySelector(".person-photo-row > div");
     if(pr && pr.children.length >= 2){
       pr.children[0].textContent = tr("Photo (optional)");
