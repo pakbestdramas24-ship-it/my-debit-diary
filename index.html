@@ -7050,7 +7050,7 @@
      file restore. If Google's library fails to load, only this
      section is unavailable — the rest of the app is untouched. */
   /* Google Cloud OAuth client ID — paste your Google Cloud OAuth client ID here (a "Web application" OAuth client from Google Cloud Console). This constant is the ONLY place the ID lives. */
-  var GOOGLE_DRIVE_CLIENT_ID = "PASTE_YOUR_GOOGLE_CLIENT_ID_HERE";
+  var GOOGLE_DRIVE_CLIENT_ID = "669812956090-5krlg07te8e7pqvs0k3ga8gqmqkvqpk0.apps.googleusercontent.com";
   var GDRIVE_FILE_NAME = "My Debit Diary Backup.json";
   var GDRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
   var LS_GDRIVE_TOKEN = "mdd-web-gdrive-token-v1";
@@ -7062,7 +7062,7 @@
   var gdriveMsgText = "";
   var gdriveMsgOk = true;
   function gdriveConfigured(){
-    return !!GOOGLE_DRIVE_CLIENT_ID && GOOGLE_DRIVE_CLIENT_ID !== "PASTE_YOUR_GOOGLE_CLIENT_ID_HERE";
+    return !!GOOGLE_DRIVE_CLIENT_ID;
   }
   function gdriveLibReady(){
     return typeof google !== "undefined" && !!google.accounts && !!google.accounts.oauth2 &&
