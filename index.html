@@ -329,14 +329,25 @@
   .person-bal{font-size:16.5px;font-weight:700;white-space:nowrap}
   .person-bal.pos{color:var(--mint)}
   .person-bal.neg{color:var(--danger)}
-  /* Ledger — people icon grid (circle on top, name and balance below) */
-  .people-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 8px;margin-bottom:4px}
-  .person-tile{display:flex;flex-direction:column;align-items:center;background:var(--card-2);border-radius:12px;padding:14px 6px 12px;color:var(--text);cursor:pointer;user-select:none;-webkit-user-select:none}
+  /* Ledger — people icon grid (circle on top, name and balance below).
+     Compact/smart tiles: 4 rows x 3 columns (12 people) fit on one
+     phone screen without scrolling, below the People header row. */
+  .people-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 6px;margin-bottom:4px}
+  .person-tile{display:flex;flex-direction:column;align-items:center;background:var(--card-2);border-radius:10px;padding:9px 4px 8px;color:var(--text);cursor:pointer;user-select:none;-webkit-user-select:none}
   .person-tile:active{background:#1a211c}
+  /* Tile circle is smaller than the generic "large" avatar (which the
+     Ledger detail header keeps): 54px keeps the initial / icon / photo
+     clearly readable while the tile stays short. */
+  .person-tile .person-avatar.large{width:54px;height:54px;font-size:22px}
+  .person-tile .person-avatar.large svg{width:28px;height:28px}
+  .person-tile .person-avatar.large .avatar-glyph{font-size:26px}
   .tile-avatar-wrap{position:relative;display:inline-flex;flex:0 0 auto}
   .tile-pencil{position:absolute;right:-7px;bottom:-5px;width:27px;height:27px;min-height:27px;border-radius:50%;border:2px solid var(--card-2);background:var(--teal);color:#eafff6;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;z-index:2}
+  /* Pencil badge scaled down to match the smaller tile circle (the
+     Ledger detail header already uses this same 22px badge size). */
+  .person-tile .tile-pencil{width:22px;height:22px;min-height:22px;font-size:11px;right:-5px;bottom:-3px;border-width:1.5px}
   .tile-pencil:active{background:var(--teal-dark)}
-  .tile-name{margin-top:9px;font-size:15.5px;font-weight:700;text-align:center;line-height:1.25;overflow-wrap:anywhere}
+  .tile-name{margin-top:6px;font-size:14px;font-weight:700;text-align:center;line-height:1.2;overflow-wrap:anywhere}
   /* Person photos (avatars) */
   .person-avatar{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;overflow:hidden;flex:0 0 auto;background:#3c5a4a;color:#eafff6;font-size:19px;font-weight:700;line-height:1}
   .person-avatar img{width:100%;height:100%;object-fit:cover;display:block}
