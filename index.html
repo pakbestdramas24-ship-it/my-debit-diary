@@ -685,6 +685,14 @@
   .entry-sheet .entry-top-row .field{margin-bottom:0}
   .entry-sheet .field label{font-size:13px;margin-bottom:4px}
   .entry-sheet .field input,.entry-sheet .field select{font-size:16px;padding:7px 2px}
+  /* Entry form — Second Category field tightened (the user's
+     purple-box point): no gap between its label and input, a shorter
+     input, and less space below it, so the whole form is shorter.
+     Only this field changes; its label, placeholder, suggestion
+     dropdown and saving all work exactly as before. */
+  .entry-sheet .field.scat-field{margin-bottom:6px}
+  .entry-sheet .field.scat-field label{margin-bottom:0}
+  .entry-sheet .field.scat-field input{padding:2px 2px;min-height:34px}
   .entry-sheet .date-acct-row{gap:14px;margin-top:10px;margin-bottom:12px}
   .entry-sheet .date-acct-row .from-label{font-size:13px;margin-bottom:4px}
   .entry-sheet .date-acct-row .from-acct-btn{min-height:40px;padding-bottom:5px}
@@ -1055,7 +1063,7 @@
       </select>
     </div>
 
-    <div class="field text-field-wrap">
+    <div class="field text-field-wrap scat-field">
       <label for="fSecondCat">Second Category</label>
       <input type="text" id="fSecondCat" placeholder="Second Category (optional)" autocomplete="off" aria-label="Second Category" />
       <div class="text-suggest" id="secondCatSuggest" role="listbox" aria-label="Second Category suggestions"></div>
@@ -3802,17 +3810,24 @@
       yearSummary = {year: +String(from).slice(0,4), cf: cf, months: fullMonths};
     }
     /* The Notes chip is not an entry filter: it shows notes for this
-       period on a blank page instead of the table. Which notes depends
-       on whose report this is: when a person's ledger is open, ONLY
-       that person's own notes — the Descriptions (remarks) of their
-       entries in this period, each with its entry date — so a note
-       made in one ledger never shows in another's report. When no
-       person's ledger is open, it shows the Notes tab's notes for the
-       period, as before. */
+       period on a blank page instead of the table. It combines BOTH
+       sources for the period, merged and sorted by date then
+       createdAt: (a) the Notes tab's notes for the period — they have
+       no person, account or second category of their own, so only the
+       period filters them — and (b) when a person's ledger is open,
+       that person's own entry Descriptions (remarks) for the period,
+       each with its entry date, so a remark made in one ledger never
+       shows in another's report. When no person's ledger is open,
+       only the Notes tab's notes show, as before. */
     var notesList = [];
     if(filter === "notes"){
+      var tabNotes = notes.filter(function(n){
+        return n.date >= from && n.date <= to;
+      }).map(function(n){
+        return {date: n.date, text: n.text, createdAt: n.createdAt || 0};
+      });
       if(person){
-        notesList = entries.filter(function(e){
+        var entryNotes = entries.filter(function(e){
           if((e.ledger || "") !== person) return false;
           if(scKey){
             if(String(e.secondCat || "").trim().toLowerCase() !== scKey) return false;
@@ -3821,14 +3836,13 @@
           return !!((e.remarks || "").trim());
         }).map(function(e){
           return {date: e.date, text: e.remarks, createdAt: e.createdAt || 0};
-        }).sort(function(a,b){
+        });
+        notesList = tabNotes.concat(entryNotes).sort(function(a,b){
           if(a.date !== b.date) return a.date < b.date ? -1 : 1;
           return (a.createdAt || 0) - (b.createdAt || 0);
         });
       } else {
-        notesList = notes.filter(function(n){
-          return n.date >= from && n.date <= to;
-        }).sort(function(a,b){
+        notesList = tabNotes.sort(function(a,b){
           if(a.date !== b.date) return a.date < b.date ? -1 : 1;
           return (a.createdAt || 0) - (b.createdAt || 0);
         });
