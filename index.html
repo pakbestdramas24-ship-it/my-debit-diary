@@ -684,37 +684,42 @@
   .date-box .db-text{font-size:17px;letter-spacing:.2px;white-space:nowrap}
   .date-box svg{width:21px;height:21px;fill:var(--mint);flex:0 0 auto}
 
-  /* Entry sheet — smart/compact (Description field intentionally untouched) */
-  .sheet.entry-sheet{padding:8px 18px calc(16px + env(safe-area-inset-bottom))}
-  .entry-sheet .sheet-close{width:44px;height:32px;margin-bottom:2px}
-  .entry-sheet .sheet-close span{width:28px;height:28px;font-size:16px}
-  .entry-sheet .toggle{margin:4px 0 10px}
-  .entry-sheet .toggle button{padding:6px 4px;font-size:14.5px;min-height:36px}
+  /* Entry sheet — smart/compact. The two blue-boxed elements stay
+     EXACTLY as they were (the user's instruction): the 60x60 category
+     icon box (.cat-icon-btn below) and the Description field
+     (.desc-row rules below). Everything else is tightened — sheet
+     padding, close chevron, toggle, row gaps and field margins — so
+     the whole form is shorter without any behaviour change. */
+  .sheet.entry-sheet{padding:4px 18px calc(10px + env(safe-area-inset-bottom))}
+  .entry-sheet .sheet-close{width:44px;height:26px;margin-bottom:0}
+  .entry-sheet .sheet-close span{width:24px;height:24px;font-size:14px}
+  .entry-sheet .toggle{margin:2px 0 6px}
+  .entry-sheet .toggle button{padding:4px 4px;font-size:14.5px;min-height:32px}
   .entry-sheet .cat-icon-btn{width:60px;height:60px;min-height:60px;font-size:29px;border-radius:13px}
-  .entry-sheet .entry-top-row{gap:10px}
-  .entry-sheet .field{margin-bottom:12px}
+  .entry-sheet .entry-top-row{gap:10px;margin-bottom:2px}
+  .entry-sheet .field{margin-bottom:8px}
   .entry-sheet .entry-top-row .field{margin-bottom:0}
-  .entry-sheet .field label{font-size:13px;margin-bottom:4px}
+  .entry-sheet .field label{font-size:13px;margin-bottom:3px}
   .entry-sheet .field input,.entry-sheet .field select{font-size:16px;padding:7px 2px}
   /* Entry form — Second Category field tightened (the user's
      purple-box point): no gap between its label and input, a shorter
      input, and less space below it, so the whole form is shorter.
      Only this field changes; its label, placeholder, suggestion
      dropdown and saving all work exactly as before. */
-  .entry-sheet .field.scat-field{margin-bottom:6px}
+  .entry-sheet .field.scat-field{margin-bottom:4px}
   .entry-sheet .field.scat-field label{margin-bottom:0}
-  .entry-sheet .field.scat-field input{padding:2px 2px;min-height:34px}
-  .entry-sheet .date-acct-row{gap:14px;margin-top:10px;margin-bottom:12px}
-  .entry-sheet .date-acct-row .from-label{font-size:13px;margin-bottom:4px}
-  .entry-sheet .date-acct-row .from-acct-btn{min-height:40px;padding-bottom:5px}
+  .entry-sheet .field.scat-field input{padding:1px 2px;min-height:30px}
+  .entry-sheet .date-acct-row{gap:14px;margin-top:6px;margin-bottom:8px}
+  .entry-sheet .date-acct-row .from-label{font-size:13px;margin-bottom:2px}
+  .entry-sheet .date-acct-row .from-acct-btn{min-height:38px;padding-bottom:3px}
   .entry-sheet .date-acct-row .from-acct-name{font-size:18px}
   .entry-sheet .date-acct-row .from-type{font-size:13.5px}
-  .entry-sheet .date-box{min-height:42px;padding:6px 9px;border-radius:9px}
+  .entry-sheet .date-box{min-height:38px;padding:4px 9px;border-radius:9px}
   .entry-sheet .date-box .db-text{font-size:15.5px}
   .entry-sheet .date-box svg{width:19px;height:19px}
   .entry-sheet .desc-row .field{margin-bottom:16px}
   .entry-sheet .desc-row .field label{font-size:14px;margin-bottom:6px}
-  .entry-sheet .sheet-actions{gap:6px;margin-top:4px}
+  .entry-sheet .sheet-actions{gap:6px;margin-top:2px}
   .entry-sheet .sheet-actions .btn,.entry-sheet .sheet-actions .btn-danger{padding:7px 10px;font-size:14.5px;min-height:38px}
   /* Add a Person sheet — smart/compact Cancel / Save buttons (this sheet only) */
   .person-sheet .sheet-actions{gap:6px;margin-top:4px}
@@ -1027,7 +1032,7 @@
         <input type="text" id="fAmount" placeholder="Amount" inputmode="none" readonly autocomplete="off" aria-label="Amount — tap to open the calculator keypad" />
       </div>
     </div>
-    <p style="margin:3px 0 0 64px;font-size:12.5px;color:#c9d4cb">Category: <strong id="catNameLabel">Not selected</strong><span id="catLabelSuffix"> — tap the icon to select</span></p>
+    <p style="margin:1px 0 0 64px;font-size:12.5px;color:#c9d4cb">Category: <strong id="catNameLabel">Not selected</strong><span id="catLabelSuffix"> — tap the icon to select</span></p>
 
     <div class="calc-pad" id="calcPad" aria-label="Calculator keypad">
       <button type="button" class="calc-key" data-calc="7">7</button>
@@ -1469,144 +1474,144 @@
      Note: the Expense "House Rent" (🏡, rent paid) is distinct from
      the Income "House Rent" (🏠, rent received) in INCOME_CATS. */
   var EXPENSE_CATS = [
-    {name:"Lentils", icon:"🫘", color:"#b5651d"},
+    {name:"Lentils", icon:"🫘", color:"#592522"},
     {name:"Ghee & Oil", icon:"🧈", color:"#d9a41b"},
-    {name:"Rice", icon:"🍚", color:"#6a994e"},
-    {name:"Sugar", icon:"🍯", color:"#c95d7b"},
-    {name:"Tea", icon:"🫖", color:"#8d6e63"},
-    {name:"Milk", icon:"🐄", color:"#5b8dd9"},
-    {name:"Spices", icon:"🌶️", color:"#d94f30"},
-    {name:"Flour", icon:"🌾", color:"#a3b34d"},
-    {name:"Corn", icon:"🌽", color:"#e0a800"},
-    {name:"Fruits", icon:"🍎", color:"#d62828"},
-    {name:"Dry Fruits", icon:"🥜", color:"#7a68c9"},
-    {name:"Desi Ghee", icon:"🫗", color:"#e67e22"},
-    {name:"Cosmetics", icon:"💄", color:"#d63384"},
-    {name:"Personal Care", icon:"🧼", color:"#20a39e"},
-    {name:"Preserves", icon:"🫙", color:"#6d4c41"},
-    {name:"Chicken", icon:"🍗", color:"#e07a5f"},
-    {name:"Beef", icon:"🥩", color:"#9d0208"},
-    {name:"Mutton", icon:"🍖", color:"#bc4749"},
-    {name:"Soft Drinks", icon:"🥤", color:"#4361ee"},
-    {name:"Kids Snacks", icon:"🍪", color:"#f4a261"},
-    {name:"Distillates", icon:"💧", color:"#48cae4"},
-    {name:"Dairy Products", icon:"🧀", color:"#f2c14e"},
-    {name:"Health Drinks", icon:"🥛", color:"#2a9d8f"},
-    {name:"Coffee", icon:"☕", color:"#6f4e37"},
-    {name:"Bakery", icon:"🍞", color:"#b07d48"},
-    {name:"Fast Food", icon:"🍕", color:"#ef476f"},
-    {name:"Desserts", icon:"🍦", color:"#9b5de5"},
-    {name:"Mithai & Snacks", icon:"🍬", color:"#ff8500"},
-    {name:"Herbal Medicine", icon:"🌿", color:"#66bb6a"},
-    {name:"Medical", icon:"🏥", color:"#29b6f6"},
-    {name:"Medicines", icon:"💊", color:"#ab47bc"},
-    {name:"Cleaning", icon:"🧹", color:"#26c6da"},
-    {name:"Utensils", icon:"🔪", color:"#90a4ae"},
-    {name:"Crockery", icon:"🥣", color:"#ffa726"},
-    {name:"Toys", icon:"🧸", color:"#ff7043"},
-    {name:"Clothes", icon:"👕", color:"#5c6bc0"},
-    {name:"Shoes", icon:"👟", color:"#a1887f"},
-    {name:"Bedding", icon:"🛏️", color:"#7e57c2"},
-    {name:"Bicycle", icon:"🚲", color:"#26a69a"},
-    {name:"Motorcycle", icon:"🏍️", color:"#ef5350"},
-    {name:"Car", icon:"🚗", color:"#42a5f5"},
-    {name:"Bike Fuel", icon:"🛵", color:"#fb8c00"},
-    {name:"Car Fuel", icon:"⛽", color:"#f4511e"},
-    {name:"Mobile Package", icon:"📱", color:"#3949ab"},
-    {name:"Internet Bill", icon:"🌐", color:"#039be5"},
-    {name:"Electricity Bill", icon:"⚡", color:"#f9a825"},
-    {name:"Gas Bill", icon:"🔥", color:"#d84315"},
+    {name:"Rice", icon:"🍚", color:"#ff1482"},
+    {name:"Sugar", icon:"🍯", color:"#14ff14"},
+    {name:"Tea", icon:"🫖", color:"#bb461b"},
+    {name:"Milk", icon:"🐄", color:"#0000f5"},
+    {name:"Spices", icon:"🌶️", color:"#e0ff14"},
+    {name:"Flour", icon:"🌾", color:"#cf81b3"},
+    {name:"Corn", icon:"🌽", color:"#225951"},
+    {name:"Fruits", icon:"🍎", color:"#ff14ff"},
+    {name:"Dry Fruits", icon:"🥜", color:"#cfa381"},
+    {name:"Desi Ghee", icon:"🫗", color:"#2d2259"},
+    {name:"Cosmetics", icon:"💄", color:"#990000"},
+    {name:"Personal Care", icon:"🧼", color:"#1472ff"},
+    {name:"Preserves", icon:"🫙", color:"#857532"},
+    {name:"Chicken", icon:"🍗", color:"#14ff8a"},
+    {name:"Beef", icon:"🥩", color:"#f65acd"},
+    {name:"Mutton", icon:"🍖", color:"#99004d"},
+    {name:"Soft Drinks", icon:"🥤", color:"#d8e967"},
+    {name:"Kids Snacks", icon:"🍪", color:"#81c0cf"},
+    {name:"Distillates", icon:"💧", color:"#e96767"},
+    {name:"Dairy Products", icon:"🧀", color:"#6bcb0b"},
+    {name:"Health Drinks", icon:"🥛", color:"#ff142c"},
+    {name:"Coffee", icon:"☕", color:"#bb1b7b"},
+    {name:"Bakery", icon:"🍞", color:"#994c00"},
+    {name:"Fast Food", icon:"🍕", color:"#7a6bc7"},
+    {name:"Desserts", icon:"🍦", color:"#0000b8"},
+    {name:"Mithai & Snacks", icon:"🍬", color:"#9f3df5"},
+    {name:"Herbal Medicine", icon:"🌿", color:"#14ffd0"},
+    {name:"Medical", icon:"🏥", color:"#223659"},
+    {name:"Medicines", icon:"💊", color:"#7a9900"},
+    {name:"Cleaning", icon:"🧹", color:"#275922"},
+    {name:"Utensils", icon:"🔪", color:"#003399"},
+    {name:"Crockery", icon:"🥣", color:"#ffd014"},
+    {name:"Toys", icon:"🧸", color:"#ff9752"},
+    {name:"Clothes", icon:"👕", color:"#594c22"},
+    {name:"Shoes", icon:"👟", color:"#cb0b58"},
+    {name:"Bedding", icon:"🛏️", color:"#009966"},
+    {name:"Bicycle", icon:"🚲", color:"#740650"},
+    {name:"Motorcycle", icon:"🏍️", color:"#dc67e9"},
+    {name:"Car", icon:"🚗", color:"#be9f55"},
+    {name:"Bike Fuel", icon:"🛵", color:"#b15943"},
+    {name:"Car Fuel", icon:"⛽", color:"#cf8186"},
+    {name:"Mobile Package", icon:"📱", color:"#f56e3d"},
+    {name:"Internet Bill", icon:"🌐", color:"#0bcbbf"},
+    {name:"Electricity Bill", icon:"⚡", color:"#ff6d00"},
+    {name:"Gas Bill", icon:"🔥", color:"#f65aa8"},
     {name:"Water Bill", icon:"💦", color:"#0288d1"},
-    {name:"House Rent", icon:"🏡", color:"#7cb342"},
-    {name:"Masjid", icon:"🕌", color:"#2e7d32"},
-    {name:"Society Charges", icon:"🏘️", color:"#546e7a"},
+    {name:"House Rent", icon:"🏡", color:"#3dcaf5"},
+    {name:"Masjid", icon:"🕌", color:"#a655be"},
+    {name:"Society Charges", icon:"🏘️", color:"#0988ae"},
     {name:"Vegetables", icon:"🥦", color:"#43a047"},
-    {name:"Education", icon:"📚", color:"#1e88e5"},
-    {name:"Barber/Salon", icon:"💇", color:"#ec407a"},
-    {name:"Gifts", icon:"🎁", color:"#ad1457"},
-    {name:"Laundry", icon:"🧺", color:"#00acc1"},
-    {name:"Home Repair", icon:"🔧", color:"#757575"},
-    {name:"Appliances", icon:"📺", color:"#283593"},
-    {name:"Furniture", icon:"🪑", color:"#5d4037"},
-    {name:"Stationery", icon:"✏️", color:"#9575cd"},
-    {name:"Uniform", icon:"👔", color:"#455a64"},
-    {name:"Bags", icon:"🎒", color:"#e65100"},
-    {name:"Dars", icon:"📖", color:"#2e7d32"},
-    {name:"Canteen Bill", icon:"🍔", color:"#f57c00"},
-    {name:"Trip", icon:"🧳", color:"#8d6e63"},
-    {name:"Dining Out", icon:"🍲", color:"#c62828"},
-    {name:"Air Travel", icon:"✈️", color:"#0277bd"},
-    {name:"Traveling", icon:"🚂", color:"#37474f"},
-    {name:"Cinema", icon:"🍿", color:"#ad1457"},
-    {name:"Spa", icon:"💆", color:"#26a69a"},
-    {name:"Beautician", icon:"💅", color:"#e91e63"},
-    {name:"Cobbler", icon:"👢", color:"#795548"},
-    {name:"Tailor", icon:"🪡", color:"#7b1fa2"},
-    {name:"Sewing", icon:"🧵", color:"#0097a7"},
-    {name:"Welder", icon:"🛠️", color:"#616161"},
-    {name:"Shopping", icon:"🛍️", color:"#c2185b"},
-    {name:"Fine", icon:"⚠️", color:"#d32f2f"},
-    {name:"Engagement", icon:"💍", color:"#bfa05a"},
-    {name:"Nikkah", icon:"❤️", color:"#b71c1c"},
-    {name:"Mehndi", icon:"✋", color:"#ef6c00"},
-    {name:"Barat", icon:"🐎", color:"#4527a0"},
-    {name:"Waleema", icon:"🎉", color:"#00695c"},
-    {name:"Salami", icon:"💸", color:"#558b2f"},
-    {name:"Laag", icon:"🤝", color:"#607d8b"},
-    {name:"Eidi", icon:"🌙", color:"#1a237e"},
-    {name:"Bride Feast", icon:"👰", color:"#d81b60"},
-    {name:"Nandra", icon:"🫶", color:"#00897b"},
-    {name:"Bhaji", icon:"💌", color:"#e91e63"},
-    {name:"Puchh", icon:"🤒", color:"#ef5350"},
-    {name:"Charity & Alms", icon:"🙏", color:"#2e7d32"},
-    {name:"Donation", icon:"🤲", color:"#00897b"},
-    {name:"Aid", icon:"🆘", color:"#c62828"},
-    {name:"Pregnancy", icon:"🤰", color:"#ec407a"},
-    {name:"Dating", icon:"💑", color:"#ab47bc"},
-    {name:"Funeral", icon:"⚰️", color:"#455a64"},
-    {name:"Graveyard", icon:"🪦", color:"#616161"},
-    {name:"Land", icon:"🌍", color:"#2e7d32"},
-    {name:"Tube Well", icon:"⛲", color:"#0277bd"},
-    {name:"Wages", icon:"👷", color:"#e65100"},
-    {name:"Building Materials", icon:"🧱", color:"#6d4c41"},
-    {name:"Hardware", icon:"⚙️", color:"#546e7a"},
-    {name:"Drainage", icon:"🌊", color:"#01579b"},
-    {name:"Wood & Metal Work", icon:"🪚", color:"#795548"},
-    {name:"Paint & Decor", icon:"🎨", color:"#8e24aa"},
-    {name:"CCTV", icon:"📹", color:"#283593"},
-    {name:"Solar System", icon:"☀️", color:"#f9a825"},
-    {name:"Laptop", icon:"💻", color:"#3949ab"},
-    {name:"Mobile", icon:"📲", color:"#00838f"},
-    {name:"Electronics", icon:"💡", color:"#f57f17"},
-    {name:"Gold", icon:"🥇", color:"#c49000"},
-    {name:"Girls Accessories", icon:"🎀", color:"#e91e63"},
-    {name:"Boys Accessories", icon:"⌚", color:"#5e35b1"},
-    {name:"Eggs", icon:"🥚", color:"#8d6e63"},
-    {name:"Dowry", icon:"🪙", color:"#b8860b"},
-    {name:"Committee", icon:"👥", color:"#3949ab"},
-    {name:"Lend", icon:"🫳", color:"#ef6c00"},
-    {name:"Tandoor", icon:"🫓", color:"#8d6e63"},
-    {name:"Potter", icon:"🏺", color:"#a1887f"},
-    {name:"Architect", icon:"📐", color:"#546e7a"},
-    {name:"Supplements", icon:"💪", color:"#e53935"},
-    {name:"Farming", icon:"🚜", color:"#689f38"},
-    {name:"Misc", icon:"❓", color:"#78909c"}
+    {name:"Education", icon:"📚", color:"#7b1fa2"},
+    {name:"Barber/Salon", icon:"💇", color:"#aef65a"},
+    {name:"Gifts", icon:"🎁", color:"#ab00b8"},
+    {name:"Laundry", icon:"🧺", color:"#0052f5"},
+    {name:"Home Repair", icon:"🔧", color:"#00b82b"},
+    {name:"Appliances", icon:"📺", color:"#8ddc74"},
+    {name:"Furniture", icon:"🪑", color:"#1492ff"},
+    {name:"Stationery", icon:"✏️", color:"#254993"},
+    {name:"Uniform", icon:"👔", color:"#740620"},
+    {name:"Bags", icon:"🎒", color:"#a3f500"},
+    {name:"Dars", icon:"📖", color:"#0bcb6b"},
+    {name:"Canteen Bill", icon:"🍔", color:"#ff9914"},
+    {name:"Trip", icon:"🧳", color:"#00007a"},
+    {name:"Dining Out", icon:"🍲", color:"#bed61f"},
+    {name:"Air Travel", icon:"✈️", color:"#00d607"},
+    {name:"Traveling", icon:"🚂", color:"#592246"},
+    {name:"Cinema", icon:"🍿", color:"#ff3363"},
+    {name:"Spa", icon:"💆", color:"#f6d75a"},
+    {name:"Beautician", icon:"💅", color:"#487406"},
+    {name:"Cobbler", icon:"👢", color:"#81a3cf"},
+    {name:"Tailor", icon:"🪡", color:"#e98a67"},
+    {name:"Sewing", icon:"🧵", color:"#ff14a9"},
+    {name:"Welder", icon:"🛠️", color:"#998500"},
+    {name:"Shopping", icon:"🛍️", color:"#be5583"},
+    {name:"Fine", icon:"⚠️", color:"#310f6b"},
+    {name:"Engagement", icon:"💍", color:"#0031b8"},
+    {name:"Nikkah", icon:"❤️", color:"#dc74cb"},
+    {name:"Mehndi", icon:"✋", color:"#7a2500"},
+    {name:"Barat", icon:"🐎", color:"#cb6b0b"},
+    {name:"Waleema", icon:"🎉", color:"#33ebff"},
+    {name:"Salami", icon:"💸", color:"#4ea117"},
+    {name:"Laag", icon:"🤝", color:"#b17743"},
+    {name:"Eidi", icon:"🌙", color:"#0bcb9f"},
+    {name:"Bride Feast", icon:"👰", color:"#85324e"},
+    {name:"Nandra", icon:"🫶", color:"#255f93"},
+    {name:"Bhaji", icon:"💌", color:"#f6b35a"},
+    {name:"Puchh", icon:"🤒", color:"#6ce967"},
+    {name:"Charity & Alms", icon:"🙏", color:"#6e00b8"},
+    {name:"Donation", icon:"🤲", color:"#0b5ecb"},
+    {name:"Aid", icon:"🆘", color:"#653b9b"},
+    {name:"Pregnancy", icon:"🤰", color:"#e252ff"},
+    {name:"Dating", icon:"💑", color:"#f53900"},
+    {name:"Funeral", icon:"⚰️", color:"#fff952"},
+    {name:"Graveyard", icon:"🪦", color:"#f65a84"},
+    {name:"Land", icon:"🌍", color:"#8189cf"},
+    {name:"Tube Well", icon:"⛲", color:"#d60032"},
+    {name:"Wages", icon:"👷", color:"#a5c76b"},
+    {name:"Building Materials", icon:"🧱", color:"#536218"},
+    {name:"Hardware", icon:"⚙️", color:"#80ff52"},
+    {name:"Drainage", icon:"🌊", color:"#8ec431"},
+    {name:"Wood & Metal Work", icon:"🪚", color:"#bb811b"},
+    {name:"Paint & Decor", icon:"🎨", color:"#929b3b"},
+    {name:"CCTV", icon:"📹", color:"#06742f"},
+    {name:"Solar System", icon:"☀️", color:"#6b3a0f"},
+    {name:"Laptop", icon:"💻", color:"#f500cc"},
+    {name:"Mobile", icon:"📲", color:"#6bc781"},
+    {name:"Electronics", icon:"💡", color:"#143cff"},
+    {name:"Gold", icon:"🥇", color:"#00abb8"},
+    {name:"Girls Accessories", icon:"🎀", color:"#b14356"},
+    {name:"Boys Accessories", icon:"⌚", color:"#81cfab"},
+    {name:"Eggs", icon:"🥚", color:"#c814ff"},
+    {name:"Dowry", icon:"🪙", color:"#ff5752"},
+    {name:"Committee", icon:"👥", color:"#b80099"},
+    {name:"Lend", icon:"🫳", color:"#33ffad"},
+    {name:"Tandoor", icon:"🫓", color:"#52baff"},
+    {name:"Potter", icon:"🏺", color:"#2a5a6f"},
+    {name:"Architect", icon:"📐", color:"#b8b100"},
+    {name:"Supplements", icon:"💪", color:"#7a0076"},
+    {name:"Farming", icon:"🚜", color:"#845af6"},
+    {name:"Misc", icon:"❓", color:"#705cd6"}
   ];
   var INCOME_CATS = [
-    {name:"Easypaisa", icon:"💳", color:"#2fa84f"},
-    {name:"JazzCash", icon:"💵", color:"#b23a48"},
-    {name:"Online Earnings", icon:"💻", color:"#5b8dd9"},
-    {name:"Salary", icon:"💼", color:"#26b6c9"},
-    {name:"Bonus", icon:"💰", color:"#d9a41b"},
-    {name:"Gift Credit", icon:"🎁", color:"#c95d7b"},
-    {name:"House Rent", icon:"🏠", color:"#3f9e6e"},
-    {name:"Shop Rent", icon:"🏪", color:"#d97c4a"},
-    {name:"Business", icon:"📊", color:"#7a68c9"},
-    {name:"Other Credits", icon:"💲", color:"#78909c"},
-    {name:"Bank", icon:"🏦", color:"#1565c0"},
-    {name:"Borrow", icon:"🤲", color:"#0277bd"},
-    {name:"Committee", icon:"👥", color:"#3949ab"},
-    {name:"Budget", icon:"📋", color:"#00897b"}
+    {name:"Easypaisa", icon:"💳", color:"#3b9b85"},
+    {name:"JazzCash", icon:"💵", color:"#14fff7"},
+    {name:"Online Earnings", icon:"💻", color:"#9b3b85"},
+    {name:"Salary", icon:"💼", color:"#0f6b4c"},
+    {name:"Bonus", icon:"💰", color:"#7a5600"},
+    {name:"Gift Credit", icon:"🎁", color:"#328285"},
+    {name:"House Rent", icon:"🏠", color:"#632a6f"},
+    {name:"Shop Rent", icon:"🏪", color:"#cb180b"},
+    {name:"Business", icon:"📊", color:"#8300f5"},
+    {name:"Other Credits", icon:"💲", color:"#14ff63"},
+    {name:"Bank", icon:"🏦", color:"#ab2b2f"},
+    {name:"Borrow", icon:"🤲", color:"#cfca81"},
+    {name:"Committee", icon:"👥", color:"#007a04"},
+    {name:"Budget", icon:"📋", color:"#b581cf"}
   ];
   /* Expense picker groups — the 122 EXPENSE_CATS arranged in one series
      for the category picker: [group title, category names in order].
@@ -1629,7 +1634,7 @@
     ["Fun & Shopping", ["Cinema","Dating","Shopping","Fine"]],
     ["Misc", ["Misc","Funeral","Graveyard","Farming"]]
   ];
-  var EXTRA_COLORS = ["#4db3c9","#a3b34d","#d97c4a","#7a68c9","#3f9e6e","#b04a4a"];
+  var EXTRA_COLORS = ["#a94eda","#82382b","#156bc1","#e17086","#73f906","#bfb240"];
 
   /* Icons a person can pick for their ledger circle — shown when the
      person has no photo. */
