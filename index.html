@@ -4253,10 +4253,13 @@
        longer used falls back to "All". While one is picked, the
        model shows its entries from ALL dates (the period does not
        restrict it) and month grouping is off, so the entries form
-       one date-ordered table; the Balance still uses the full period
-       totals, as with every filter. The model is shared by the
-       preview and the downloaded PDF, so the PDF shows exactly the
-       filtered entries, totals and Balance the preview shows. */
+       one date-ordered table. When a Second Category is selected,
+       the Balance row is hidden in both the preview and the
+       downloaded PDF (the full-period Balance would not match the
+       shown subset); the Balance value in the model still uses the
+       full period totals. The model is shared by the preview and
+       the downloaded PDF, so the PDF shows exactly the filtered
+       entries and totals the preview shows. */
     var scValues = pdfSecondCatValues(person);
     if(state.pdfSecondCat !== "all" && scValues.indexOf(state.pdfSecondCat) === -1) state.pdfSecondCat = "all";
     var scPicked = state.pdfSecondCat !== "all" ? state.pdfSecondCat : "";
@@ -7500,7 +7503,6 @@
     var s = state.settingsScreen;
     if(s === "language") return renderSetLanguage();
     if(s === "currency") return renderSetCurrency();
-    if(s === "calculations") return renderSetCalculations();
     if(s === "backup") return renderSetBackup();
     if(s === "data") return renderSetData();
     if(s === "preferences") return renderSetPreferences();
@@ -7512,7 +7514,6 @@
       '<span class="set-texts"><span class="set-title">App lock</span>' +
       '<span class="set-sub">Helps you protect your data from being viewed by others accidentally.</span></span>' +
       '<button type="button" class="switch'+(appPin ? " on" : "")+'" id="appLockSwitch" role="switch" aria-checked="'+(appPin ? "true" : "false")+'" aria-label="App lock"><span class="knob"></span></button></div>';
-    html += setRowHTML("calculations", SET_ICONS.calc, "Calculations", "Fiscal year");
     html += setRowHTML("backup", SET_ICONS.cloud, "Backup and export", "Backup file, export as Excel");
     html += setRowHTML("data", SET_ICONS.grid, "Data Management", "Manage accounts, Categories");
     html += setRowHTML("preferences", SET_ICONS.gear, "Preferences", "Themes and more");
@@ -7569,10 +7570,6 @@
         toast("Currency set to " + currency + " ✓");
       });
     });
-  }
-  function renderSetCalculations(){
-    var html = setHeadHTML("Calculations");
-    main.innerHTML = html;
   }
   function renderSetBackup(){
     var html = setHeadHTML("Backup and export");
