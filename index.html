@@ -2129,6 +2129,7 @@
     noteMode: "list",
     noteEditId: null,
     noteEditDate: todayKey(),
+    noteEditLedger: "",
     noteDraft: "",
     chartType: "expense",
     chartMode: "month",
@@ -2240,6 +2241,20 @@
   }
   function resolveLedger(sel){
     if(sel && ledgerNames.indexOf(sel) !== -1) return sel;
+    return activePerson();
+  }
+  /* Notes are per-ledger, exactly like entries: every note carries
+     the person (ledger) it belongs to in its `ledger` field, and the
+     Notes tab and the PDF Report's Notes page only ever show the
+     notes of the person they follow. noteOwner() resolves a note's
+     owner: its saved ledger when that is still a known person,
+     otherwise the active person — so a note saved before notes
+     became per-ledger (no ledger field at all) is owned by the
+     active person, which is exactly where the load-time migration
+     files it, and no existing note is ever hidden. With no people
+     yet the owner is "". */
+  function noteOwner(n){
+    if(n && typeof n.ledger === "string" && ledgerNames.indexOf(n.ledger) !== -1) return n.ledger;
     return activePerson();
   }
   function ledgerOptionsHTML(sel){
@@ -2498,7 +2513,7 @@
      nothing is removed until Delete is tapped here. On Delete, the
      person AND everything that belongs to their ledger is removed in
      one go: all of their entries, their name from the people list,
-     their opening balance, photo, icon and remarks. Other people's
+     their opening balance, photo, icon, remarks and notes. Other people's
      ledgers and entries are untouched (every filter matches this
      person's name only). The view returns to the people list, and
      when the deleted person was the active ledger, the active ledger
@@ -2522,6 +2537,9 @@
     if(!name){ closeLedgerDel(); return; }
     var wasActive = (activePerson() === name);
     entries = entries.filter(function(e){ return (e.ledger || "") !== name; });
+    /* The person's Notes-tab notes belong to their ledger too and go
+       with it; every other person's notes are untouched. */
+    notes = notes.filter(function(n){ return (n.ledger || "") !== name; });
     ledgerNames = ledgerNames.filter(function(n){ return n !== name; });
     delete personNotes[name];
     delete personPhotos[name];
@@ -2534,7 +2552,7 @@
       if(state[k] === name) state[k] = "";
     });
     if(wasActive) state.activeLedger = ledgerNames.length ? ledgerNames[0] : "";
-    persist();
+    persist(); persistNotes();
     closeLedgerDel();
     state.ledgerNameFilter = "";
     state.ledgerView = "list";
@@ -3828,17 +3846,20 @@
     /* The Notes chip is not an entry filter: it shows notes for this
        period on a blank page instead of the table. It combines BOTH
        sources for the period, merged and sorted by date then
-       createdAt: (a) the Notes tab's notes for the period — they have
-       no person, account or second category of their own, so only the
-       period filters them — and (b) when a person's ledger is open,
-       that person's own entry Descriptions (remarks) for the period,
-       each with its entry date, so a remark made in one ledger never
-       shows in another's report. When no person's ledger is open,
-       only the Notes tab's notes show, as before. */
+       createdAt: (a) the Notes tab's notes for the period that belong
+       to THIS report's person (notes are per-ledger — see noteOwner;
+       they have no account or second category of their own, so the
+       period and the person are what filter them) — and (b) when a
+       person's ledger is open, that person's own entry Descriptions
+       (remarks) for the period, each with its entry date, so a note
+       or a remark made in one ledger never shows in another's
+       report. When no person's ledger is open, only the Notes tab's
+       notes for that (empty) owner show, as before. */
     var notesList = [];
     if(filter === "notes"){
       var tabNotes = notes.filter(function(n){
-        return n.date >= from && n.date <= to;
+        if(n.date < from || n.date > to) return false;
+        return noteOwner(n) === (person || "");
       }).map(function(n){
         return {date: n.date, text: n.text, createdAt: n.createdAt || 0};
       });
@@ -5381,7 +5402,7 @@
        entry so the phone's back button returns to the screen it was
        opened from; switching to a main tab leaves the back stack. */
     if((tab === "charts" || tab === "report") && state.tab !== tab) pushNav();
-    closeSearch(); clearSelection(); state.tab = tab; state.noteMode = "list"; state.noteEditId = null; state.noteDraft = ""; if(tab === "report") state.reportGenerated = makeGenStamp(); render(); window.scrollTo(0,0);
+    closeSearch(); clearSelection(); state.tab = tab; state.noteMode = "list"; state.noteEditId = null; state.noteEditLedger = ""; state.noteDraft = ""; if(tab === "report") state.reportGenerated = makeGenStamp(); render(); window.scrollTo(0,0);
     if(tab !== "charts" && tab !== "report") navReset();
   }
 
@@ -5406,7 +5427,7 @@
       tab: state.tab, prevTab: state.prevTab,
       settingsScreen: state.settingsScreen, helpFrom: state.helpFrom,
       ledgerView: state.ledgerView, ledgerNameFilter: state.ledgerNameFilter,
-      noteMode: state.noteMode, noteEditId: state.noteEditId,
+      noteMode: state.noteMode, noteEditId: state.noteEditId, noteEditLedger: state.noteEditLedger,
       pdfBack: state.pdfBack
     };
   }
@@ -5419,7 +5440,7 @@
     state.tab = snap.tab; state.prevTab = snap.prevTab;
     state.settingsScreen = snap.settingsScreen; state.helpFrom = snap.helpFrom;
     state.ledgerView = snap.ledgerView; state.ledgerNameFilter = snap.ledgerNameFilter;
-    state.noteMode = snap.noteMode; state.noteEditId = snap.noteEditId;
+    state.noteMode = snap.noteMode; state.noteEditId = snap.noteEditId; state.noteEditLedger = snap.noteEditLedger || "";
     state.pdfBack = snap.pdfBack;
     if(state.tab === "report") state.reportGenerated = makeGenStamp();
     render(); window.scrollTo(0,0);
@@ -6359,6 +6380,9 @@
            still pointing at the old name, active ledger included. */
         ledgerNames = ledgerNames.map(function(n){ return n === oldName ? newName : n; });
         entries.forEach(function(e){ if((e.ledger || "") === oldName) e.ledger = newName; });
+        /* The person's Notes-tab notes follow the rename too, so they
+           stay under the renamed ledger (persisted just below). */
+        notes.forEach(function(n){ if((n.ledger || "") === oldName) n.ledger = newName; });
         [personNotes, personPhotos, personIcons, personOpenings].forEach(function(map){
           if(Object.prototype.hasOwnProperty.call(map, oldName)){ map[newName] = map[oldName]; delete map[oldName]; }
         });
@@ -6387,7 +6411,7 @@
          it untouched keeps it exactly as it was. */
       if(pendingPhoto) personPhotos[newName] = pendingPhoto; else delete personPhotos[newName];
       if(pendingIcon) personIcons[newName] = pendingIcon; else delete personIcons[newName];
-      persist();
+      persist(); persistNotes();
       closePersonSheet(); render();
       toast("Person updated ✓");
       return;
@@ -6497,11 +6521,29 @@
   }
   var notes = loadNotes();
   function persistNotes(){ lsSet(LS_NOTES, JSON.stringify(notes)); }
+  /* Migration — notes saved before they became per-ledger carry no
+     person. File each of them (and any note whose saved person no
+     longer exists) under the person who is active when the app
+     opens with this version — the default active ledger — so every
+     existing note stays visible under that ledger and none is ever
+     deleted or hidden. Notes that already carry a known person keep
+     them untouched. Runs once here at load; restoring an old backup
+     runs the same filing inside applyBackupData. */
+  function migrateNotesToLedgers(){
+    var changed = false;
+    notes.forEach(function(n){
+      var owner = noteOwner(n);
+      if(n.ledger !== owner){ n.ledger = owner; changed = true; }
+    });
+    if(changed) persistNotes();
+  }
+  migrateNotesToLedgers();
 
   function renderNotesList(){
     var parts = state.notesMonth.split("-");
     var y = +parts[0], m = +parts[1]-1;
-    var monthNotes = notes.filter(function(n){ return (n.date || "").slice(0,7) === state.notesMonth; })
+    var notesOwner = activePerson();
+    var monthNotes = notes.filter(function(n){ return (n.date || "").slice(0,7) === state.notesMonth && noteOwner(n) === notesOwner; })
       .sort(function(a,b){
         if(a.date !== b.date) return a.date < b.date ? 1 : -1;
         return (b.createdAt||0) - (a.createdAt||0);
@@ -6538,10 +6580,14 @@
       if(!n) return;
       state.noteEditId = id;
       state.noteEditDate = n.date || todayKey();
+      state.noteEditLedger = noteOwner(n);
       state.noteDraft = n.text;
     } else {
       state.noteEditId = null;
       state.noteEditDate = (state.notesMonth === todayKey().slice(0,7)) ? todayKey() : (state.notesMonth + "-01");
+      /* A new note belongs to the person active when it is started —
+         the top-bar avatar's person — and is saved under them. */
+      state.noteEditLedger = activePerson();
       state.noteDraft = "";
     }
     pushNav();
@@ -6582,23 +6628,29 @@
     if(delBtn) delBtn.addEventListener("click", function(){
       notes = notes.filter(function(n){ return n.id !== state.noteEditId; });
       persistNotes();
-      state.noteMode = "list"; state.noteEditId = null; state.noteDraft = "";
+      state.noteMode = "list"; state.noteEditId = null; state.noteEditLedger = ""; state.noteDraft = "";
       render(); navReset(); toast("Note deleted");
     });
     document.getElementById("noteSaveFab").addEventListener("click", function(){
       var t = ta.value.trim();
       if(t){
         if(state.noteEditId){
-          for(var i=0;i<notes.length;i++) if(notes[i].id===state.noteEditId){ notes[i].text = t; notes[i].date = state.noteEditDate; }
+          for(var i=0;i<notes.length;i++) if(notes[i].id===state.noteEditId){
+            notes[i].text = t; notes[i].date = state.noteEditDate;
+            /* Editing never moves a note to another ledger: it keeps
+               the person it was opened under (an ownerless note is
+               filed under them now). */
+            notes[i].ledger = state.noteEditLedger || noteOwner(notes[i]);
+          }
           toast("Note updated ✓");
         } else {
-          notes.push({id: uid(), text: t, date: state.noteEditDate, createdAt: Date.now()});
+          notes.push({id: uid(), text: t, date: state.noteEditDate, createdAt: Date.now(), ledger: state.noteEditLedger || activePerson()});
           toast("Note added ✓");
         }
         persistNotes();
         state.notesMonth = state.noteEditDate.slice(0,7);
       }
-      state.noteMode = "list"; state.noteEditId = null; state.noteDraft = "";
+      state.noteMode = "list"; state.noteEditId = null; state.noteEditLedger = ""; state.noteDraft = "";
       render(); navReset();
     });
     setTimeout(function(){ ta.focus(); }, 60);
@@ -6946,7 +6998,17 @@
        that are now defaults are de-duplicated so the 122 finalized
        categories show once, from EXPENSE_CATS. */
     migrateExpenseCats();
-    notes = Array.isArray(d.notes) ? d.notes : [];
+    /* Notes ride in the backup with the person (ledger) each one
+       belongs to, so a restore keeps every note under its own
+       ledger. A note from an old backup (no ledger saved, or a
+       person the backup does not carry) is filed under the active
+       person of the restored data — the same migration as at load —
+       so no restored note is ever hidden. */
+    notes = Array.isArray(d.notes) ? d.notes.filter(function(n){ return n && typeof n.text === "string" && n.id; }) : [];
+    notes.forEach(function(n){
+      if(!n.date) n.date = toKey(new Date(n.createdAt || Date.now()));
+      n.ledger = noteOwner(n);
+    });
     if(typeof d.currency === "string" && CURRENCIES.some(function(c){ return c.code === d.currency; })) currency = d.currency;
     if(typeof d.fiscalMonth === "number" && d.fiscalMonth >= 0 && d.fiscalMonth <= 11) fiscalMonth = d.fiscalMonth;
     if(Array.isArray(d.customAccounts)) customAccounts = d.customAccounts.filter(function(x){ return typeof x === "string" && !!x.trim(); });
