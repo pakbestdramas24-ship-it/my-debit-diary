@@ -2106,6 +2106,41 @@
     for(var i=0;i<list.length;i++) if(list[i].name===name) return list[i];
     return {name:name || "No category", icon:"▦", color:"#8a8f98"};
   }
+  /* Chart colors are %-BAND based, not per-category (user's rule):
+     with 124 expense categories there are not enough distinct
+     colours for one per category, but a share's 5% band gives 20
+     distinct colours for 0-100%. Band index = min(19, floor(pct/5)):
+     0-5% uses colour 0, 5-10% colour 1, ..., 95-100% colour 19.
+     Categories in the same band share that band's colour; categories
+     in different bands always differ. The 20 colours step 18 degrees
+     around the hue wheel with a repeating lightness/saturation cycle
+     (L .38/.52/.63, S .89/.90/.76) so neighbours stay far apart —
+     all 20 hexes unique, minimum pairwise CIE76 deltaE = 23.2.
+     Every chart surface (Charts donut + segment bar + breakdown
+     dots, Charts Report donut + bar + dots, and the chart PDF's
+     vector donut / segment bar / breakdown squares) colours through
+     chartShareColor(); the per-category `color` fields above are
+     kept only for the category picker tiles and the entry-form
+     icon, which are not charts. */
+  var CHART_BAND_COLORS = [
+    "#b70b0b", "#f35916", "#e8af59", "#b7a60b", "#c7f316",
+    "#a1e859", "#2db70b", "#16f32c", "#59e892", "#0bb783",
+    "#16f3f3", "#59bde8", "#0b50b7", "#162cf3", "#7659e8",
+    "#610bb7", "#c716f3", "#e859da", "#b70b72", "#f31659"
+  ];
+  function chartBandColor(pct){
+    var b = Math.floor((+pct || 0) / 5);
+    if(b < 0) b = 0;
+    if(b > 19) b = 19;
+    return CHART_BAND_COLORS[b];
+  }
+  /* The chart colour for category c whose amount is byCat[c] out of
+     the chart's own total (Income and Expense each use their own
+     total, so the same category can sit in different bands on the
+     two charts). */
+  function chartShareColor(byCat, c, total){
+    return chartBandColor(total > 0 ? (byCat[c] / total * 100) : 0);
+  }
   /* The HTML for a category's icon: the picture image when the
      category carries one (Firewood only), otherwise its emoji glyph. */
   function catIconHTML(info){
@@ -3459,7 +3494,7 @@
     cats.forEach(function(c){
       var frac = byCat[c] / total;
       var len = Math.max(frac * C - 2, 0.5);
-      parts += '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+catInfo(state.chartType, c).color+'" stroke-width="'+sw+'" stroke-dasharray="'+len.toFixed(2)+' '+(C-len).toFixed(2)+'" stroke-dashoffset="'+(-offset).toFixed(2)+'"/>';
+      parts += '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+chartShareColor(byCat, c, total)+'" stroke-width="'+sw+'" stroke-dasharray="'+len.toFixed(2)+' '+(C-len).toFixed(2)+'" stroke-dashoffset="'+(-offset).toFixed(2)+'"/>';
       offset += frac * C;
     });
     parts += '<g fill="#e6ede7"><path d="M100 82 l10 14 h-20 z"/><rect x="86" y="100" width="12" height="12"/><circle cx="108" cy="106" r="7"/></g>';
@@ -3610,7 +3645,7 @@
         '<div class="donut-label">Total '+(type==="expense" ? "Expense<br>(Debit)" : "Income<br>(Credit)")+'</div></div>' +
         donutSVG(byCat, catsDesc, total) + '</div>';
       html += '<div class="seg-bar">' + catsDesc.map(function(c){
-        return '<div style="width:'+(byCat[c]/total*100).toFixed(2)+'%;background:'+catInfo(type,c).color+'"></div>';
+        return '<div style="width:'+(byCat[c]/total*100).toFixed(2)+'%;background:'+chartShareColor(byCat, c, total)+'"></div>';
       }).join("") + '</div>';
       html += '<div class="acct-break">' + Object.keys(byAcct).sort(function(a,b){ return byAcct[b]-byAcct[a]; }).map(function(a){
         var col = "#f28bb4";
@@ -3627,8 +3662,9 @@
       catsAsc.forEach(function(c){
         var info = catInfo(type, c);
         var pct = total ? (byCat[c]/total*100) : 0;
-        html += '<button class="cat-row" data-cat-row="'+esc(c)+'"><span class="cat-ic" style="color:'+info.color+'">'+catIconHTML(info)+'</span>' +
-          '<span class="cat-nm">'+esc(c)+'</span><span class="cat-dot" style="background:'+info.color+'"></span>' +
+        var bandCol = chartBandColor(pct);
+        html += '<button class="cat-row" data-cat-row="'+esc(c)+'"><span class="cat-ic" style="color:'+bandCol+'">'+catIconHTML(info)+'</span>' +
+          '<span class="cat-nm">'+esc(c)+'</span><span class="cat-dot" style="background:'+bandCol+'"></span>' +
           '<span class="cat-pct">'+pct.toFixed(1)+'%</span><span class="cat-am">'+esc(fmtPlain(byCat[c]))+'</span></button>';
         if(state.chartExpandedCat === c){
           var catList = list.filter(function(e){ return (e.category||"")===c; })
@@ -4423,7 +4459,7 @@
     cats.forEach(function(c){
       var frac = byCat[c] / total;
       var len = Math.max(frac * C - 2, 0.5);
-      parts += '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+catInfo(type, c).color+'" stroke-width="'+sw+'" stroke-dasharray="'+len.toFixed(2)+' '+(C-len).toFixed(2)+'" stroke-dashoffset="'+(-offset).toFixed(2)+'"/>';
+      parts += '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+chartShareColor(byCat, c, total)+'" stroke-width="'+sw+'" stroke-dasharray="'+len.toFixed(2)+' '+(C-len).toFixed(2)+'" stroke-dashoffset="'+(-offset).toFixed(2)+'"/>';
       offset += frac * C;
     });
     parts += '<g fill="#5c6c60"><path d="M100 82 l10 14 h-20 z"/><rect x="86" y="100" width="12" height="12"/><circle cx="108" cy="106" r="7"/></g>';
@@ -4524,11 +4560,11 @@
           '<div class="cr-total-label">Total ' + (type === "expense" ? "Expense<br>(Debit)" : "Income<br>(Credit)") + '</div></div>' +
           reportDonutSVG(byCat, catsDesc, total, type) + '</div>';
         body += '<div class="cr-seg-bar">' + catsDesc.map(function(c){
-          return '<div style="width:' + (byCat[c] / total * 100).toFixed(2) + '%;background:' + catInfo(type, c).color + '"></div>';
+          return '<div style="width:' + (byCat[c] / total * 100).toFixed(2) + '%;background:' + chartShareColor(byCat, c, total) + '"></div>';
         }).join("") + '</div>';
         body += '<div class="cr-cat-list">' + catsDesc.map(function(c){
           var pct = total ? (byCat[c] / total * 100) : 0;
-          return '<div class="cr-cat-row"><span class="cr-dot" style="background:' + catInfo(type, c).color + '"></span>' +
+          return '<div class="cr-cat-row"><span class="cr-dot" style="background:' + chartShareColor(byCat, c, total) + '"></span>' +
             '<span class="cr-cat-nm">' + esc(c) + '</span><span class="cr-pct">' + pct.toFixed(1) + '%</span>' +
             '<span class="cr-am">' + esc(fmtPlain(byCat[c])) + '</span></div>';
         }).join("") + '</div>';
@@ -5227,7 +5263,7 @@
         var sweep = byCat[c] / total * 360;
         var a1 = ang, a2 = ang - sweep;
         if(cats.length > 1 && sweep > 3){ a1 -= 0.8; a2 += 0.8; }
-        var col = hexRgb(catInfo(type, c).color);
+        var col = hexRgb(chartShareColor(byCat, c, total));
         strokeC(col[0], col[1], col[2]);
         ops.push(arcPath(cx, cy, r, a1, a2) + "S");
         ang -= sweep;
@@ -5293,7 +5329,7 @@
          breakdown column between the total and the breakdown rows. */
       var segRight = ML + CW - 10, segW = segRight - rx, sx = rx;
       catsDesc.forEach(function(c, i){
-        var col = hexRgb(catInfo(type, c).color);
+        var col = hexRgb(chartShareColor(byCat, c, total));
         fill(col[0], col[1], col[2]);
         var wSeg = i === catsDesc.length - 1 ? segRight - sx : segW * byCat[c] / total;
         if(wSeg > 0) rectF(sx, cy - 9, wSeg, 7);
@@ -5301,7 +5337,7 @@
       });
       var ry = cy - 25;
       catsDesc.forEach(function(c){
-        var col = hexRgb(catInfo(type, c).color);
+        var col = hexRgb(chartShareColor(byCat, c, total));
         fill(col[0], col[1], col[2]); rectF(rx, ry - 1, 8, 8);
         fill(DARK[0], DARK[1], DARK[2]);
         txt(fitW(c, 170, 10), rx + 13, ry, "F1", 10, "left");
