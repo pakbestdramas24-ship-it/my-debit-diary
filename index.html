@@ -796,6 +796,12 @@
   .cat-box .cb-name{flex:1;overflow-wrap:break-word}
   .cat-box .pi-check{margin-left:auto;color:var(--mint);font-weight:800;flex:0 0 auto}
   .cat-box:active{background:#22352b}
+  /* Firewood picture icon — an image instead of an emoji glyph,
+     rendered wherever a category icon shows (see FIREWOOD_ICON_IMG). */
+  .cat-img-icon{object-fit:cover;display:block;border-radius:6px}
+  .cat-box .pi-ic img.cat-img-icon{width:26px;height:26px}
+  .cat-row .cat-ic img.cat-img-icon{width:28px;height:28px;margin:0 auto}
+  .cat-icon-btn img.cat-img-icon{width:48px;height:48px;border-radius:9px;max-width:calc(100% - 8px);max-height:calc(100% - 8px)}
 
   /* Inline input row (custom category) */
   .tag-input-row{display:flex;gap:10px;align-items:flex-end}
@@ -1477,6 +1483,15 @@
      icons only, in his approved order.
      Note: the Expense "House Rent" (🏡, rent paid) is distinct from
      the Income "House Rent" (🏠, rent received) in INCOME_CATS. */
+  /* Firewood's picture icon — the stacked-logs-with-flames image the
+     user picked ("Number 1", 2026-12-02), resized to 128x128 and
+     inlined as a data URI like the top-bar Charts pie icon, so the
+     app stays one file. Firewood is the ONLY category with a picture
+     icon: its 🔥 emoji was identical to Gas Bill's, so wherever a
+     category icon renders (picker tile, entry-form icon button,
+     Charts category list) Firewood shows this image instead. Gas
+     Bill keeps its 🔥 emoji unchanged. */
+  var FIREWOOD_ICON_IMG = "data:image/webp;base64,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";
   var EXPENSE_CATS = [
     {name:"Lentils", icon:"🫘", color:"#592522"},
     {name:"Ghee & Oil", icon:"🧈", color:"#d9a41b"},
@@ -1526,7 +1541,7 @@
     {name:"Electricity Bill", icon:"⚡", color:"#ff6d00"},
     {name:"Gas Bill", icon:"🔥", color:"#f65aa8"},
     {name:"Water Bill", icon:"💦", color:"#0288d1"},
-    {name:"Firewood", icon:"🔥", color:"#8c5a2b"},
+    {name:"Firewood", icon:"🔥", img:FIREWOOD_ICON_IMG, color:"#8c5a2b"},
     {name:"House Rent", icon:"🏡", color:"#3dcaf5"},
     {name:"Masjid", icon:"🕌", color:"#a655be"},
     {name:"Society Charges", icon:"🏘️", color:"#0988ae"},
@@ -2090,6 +2105,12 @@
     var list = catsFor(kind);
     for(var i=0;i<list.length;i++) if(list[i].name===name) return list[i];
     return {name:name || "No category", icon:"▦", color:"#8a8f98"};
+  }
+  /* The HTML for a category's icon: the picture image when the
+     category carries one (Firewood only), otherwise its emoji glyph. */
+  function catIconHTML(info){
+    if(info && info.img) return '<img class="cat-img-icon" src="'+info.img+'" alt="" aria-hidden="true">';
+    return esc(info ? info.icon : "▦");
   }
   function ensureLedger(name){
     name = (name||"").trim();
@@ -3606,7 +3627,7 @@
       catsAsc.forEach(function(c){
         var info = catInfo(type, c);
         var pct = total ? (byCat[c]/total*100) : 0;
-        html += '<button class="cat-row" data-cat-row="'+esc(c)+'"><span class="cat-ic" style="color:'+info.color+'">'+esc(info.icon)+'</span>' +
+        html += '<button class="cat-row" data-cat-row="'+esc(c)+'"><span class="cat-ic" style="color:'+info.color+'">'+catIconHTML(info)+'</span>' +
           '<span class="cat-nm">'+esc(c)+'</span><span class="cat-dot" style="background:'+info.color+'"></span>' +
           '<span class="cat-pct">'+pct.toFixed(1)+'%</span><span class="cat-am">'+esc(fmtPlain(byCat[c]))+'</span></button>';
         if(state.chartExpandedCat === c){
@@ -5627,7 +5648,8 @@
       return;
     }
     var info = catInfo(formType, formCategory);
-    catIconBtn.textContent = info.icon;
+    if(info.img) catIconBtn.innerHTML = '<img class="cat-img-icon" src="'+info.img+'" alt="" aria-hidden="true">';
+    else catIconBtn.textContent = info.icon;
     catIconBtn.style.color = info.color;
     catNameLabel.textContent = info.name;
     if(catLabelSuffix) catLabelSuffix.textContent = tr(" — tap the icon to change");
@@ -6529,7 +6551,7 @@
   /* ---------- category picker ---------- */
   var categoryOverlay = document.getElementById("categoryOverlay");
   function catBoxHTML(c){
-    return '<button class="cat-box" data-cat-pick="'+esc(c.name)+'"><span class="pi-ic" style="color:'+c.color+'">'+esc(c.icon)+'</span><span class="cb-name">'+esc(c.name)+'</span>' +
+    return '<button class="cat-box" data-cat-pick="'+esc(c.name)+'"><span class="pi-ic" style="color:'+c.color+'">'+catIconHTML(c)+'</span><span class="cb-name">'+esc(c.name)+'</span>' +
       (c.name===formCategory ? '<span class="pi-check">✓</span>' : '') + '</button>';
   }
   function openCategoryPicker(){
