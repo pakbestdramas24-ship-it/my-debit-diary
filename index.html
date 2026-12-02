@@ -1491,7 +1491,7 @@
     {name:"Dry Fruits", icon:"🥜", color:"#cfa381"},
     {name:"Desi Ghee", icon:"🫗", color:"#2d2259"},
     {name:"Cosmetics", icon:"💄", color:"#990000"},
-    {name:"Personal Care", icon:"🧼", color:"#1472ff"},
+    {name:"Hygiene", icon:"🧴", color:"#1472ff"},
     {name:"Preserves", icon:"🫙", color:"#857532"},
     {name:"Chicken", icon:"🍗", color:"#14ff8a"},
     {name:"Beef", icon:"🥩", color:"#f65acd"},
@@ -1633,7 +1633,7 @@
     ["Marriage", ["Engagement","Nikkah","Mehndi","Barat","Waleema","Salami","Laag","Bride Feast","Nandra","Bhaji","Dowry"]],
     ["Home", ["Cleaning","Utensils","Crockery","Bedding","Home Repair","Appliances","Furniture","House Rent","Society Charges","Laundry","Toys"]],
     ["Transport", ["Bicycle","Motorcycle","Car","Bike Fuel","Car Fuel","Trip","Air Travel","Traveling"]],
-    ["Personal Care", ["Cosmetics","Personal Care","Clothes","Shoes","Barber/Salon","Potter","Spa","Beautician","Cobbler","Tailor","Sewing","Bags"]],
+    ["Personal Care", ["Cosmetics","Hygiene","Clothes","Shoes","Barber/Salon","Potter","Spa","Beautician","Cobbler","Tailor","Sewing","Bags"]],
     ["Bills", ["Mobile Package","Internet Bill","Electricity Bill","Gas Bill","Water Bill","Firewood"]],
     ["Giving", ["Masjid","Gifts","Eidi","Puchh","Charity & Alms","Donation","Aid","Lend","Trust Given","Committee"]],
     ["Electronics", ["CCTV","Laptop","Mobile","Electronics"]],
@@ -2010,8 +2010,10 @@
       var ln = String(n).toLowerCase();
       /* "Materials" was renamed "Building Materials" on the user's
          request 2026-11-27 — a stored custom copy under the old short
-         name is dropped too, so it does not reappear in the picker. */
-      if(baseNames.indexOf(ln) !== -1 || removed.indexOf(ln) !== -1 || ln === "materials"){ changed = true; return; }
+         name is dropped too, so it does not reappear in the picker.
+         "Personal Care" was renamed "Hygiene" on 2026-12-02 — a stored
+         custom copy under the old name is dropped the same way. */
+      if(baseNames.indexOf(ln) !== -1 || removed.indexOf(ln) !== -1 || ln === "materials" || ln === "personal care"){ changed = true; return; }
       if(seen[ln]){ changed = true; return; }
       seen[ln] = true;
       kept.push(n);
@@ -2019,11 +2021,33 @@
     if(kept.length !== customCats.expense.length) customCats.expense = kept;
     /* Rename, not a removal: entries filed under the old short name
        "Materials" move to the full name "Building Materials" so they
-       keep matching the picker. */
+       keep matching the picker. Likewise, entries filed under
+       "Personal Care" move to "Hygiene" (renamed 2026-12-02, same
+       color #1472ff, new icon 🧴) so they keep matching the picker,
+       Charts and PDF Report. */
     entries.forEach(function(e){
       if(!e || !e.category) return;
       if(String(e.category).toLowerCase() === "materials" && e.category !== "Building Materials"){ e.category = "Building Materials"; changed = true; }
+      if(String(e.category).toLowerCase() === "personal care" && e.category !== "Hygiene"){ e.category = "Hygiene"; changed = true; }
     });
+    /* Smart memory (text → category): pairings remembered under the
+       old name move to "Hygiene" too, so auto-fill and the suggestion
+       dropdown keep working after the rename. */
+    var textCatChanged = false;
+    if(typeof textCat !== "undefined" && textCat && typeof textCat === "object"){
+      ["income","expense"].forEach(function(t){
+        var m = textCat[t];
+        if(m && typeof m === "object"){
+          Object.keys(m).forEach(function(k){
+            if(typeof m[k] === "string" && m[k].toLowerCase() === "personal care" && m[k] !== "Hygiene"){ m[k] = "Hygiene"; textCatChanged = true; }
+          });
+        }
+      });
+    }
+    if(textCatChanged){
+      changed = true;
+      try{ lsSet(LS_TEXTCAT, JSON.stringify(textCat)); }catch(e){}
+    }
     if(changed){
       lsSet(LS_CUSTOMCATS, JSON.stringify(customCats));
       lsSet(LS_ENTRIES, JSON.stringify(entries));
