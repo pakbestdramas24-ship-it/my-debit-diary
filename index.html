@@ -1468,7 +1468,11 @@
      in its own new Farming group at the end of the picker series,
      so 121 total; Misc (❓) was added the same day on his
      "Question mark icon" pick, in its own new Misc group at the
-     very end of the picker series (after Farming), so 122 total.
+     very end of the picker series (after Farming), so 122 total;
+     Trust Given (🔐) was added 2026-12-02 on his "Add kro", in
+     the Giving group right after Lend, so 123 total; Firewood
+     (🔥) was added the same day on his pick, in the Bills group
+     right after Water Bill, so 124 total.
      Emoji
      icons only, in his approved order.
      Note: the Expense "House Rent" (🏡, rent paid) is distinct from
@@ -1522,6 +1526,7 @@
     {name:"Electricity Bill", icon:"⚡", color:"#ff6d00"},
     {name:"Gas Bill", icon:"🔥", color:"#f65aa8"},
     {name:"Water Bill", icon:"💦", color:"#0288d1"},
+    {name:"Firewood", icon:"🔥", color:"#8c5a2b"},
     {name:"House Rent", icon:"🏡", color:"#3dcaf5"},
     {name:"Masjid", icon:"🕌", color:"#a655be"},
     {name:"Society Charges", icon:"🏘️", color:"#0988ae"},
@@ -1590,6 +1595,7 @@
     {name:"Dowry", icon:"🪙", color:"#ff5752"},
     {name:"Committee", icon:"👥", color:"#b80099"},
     {name:"Lend", icon:"🫳", color:"#33ffad"},
+    {name:"Trust Given", icon:"🔐", color:"#073b4c"},
     {name:"Tandoor", icon:"🫓", color:"#52baff"},
     {name:"Potter", icon:"🏺", color:"#2a5a6f"},
     {name:"Architect", icon:"📐", color:"#b8b100"},
@@ -1610,10 +1616,11 @@
     {name:"Other Credits", icon:"💲", color:"#14ff63"},
     {name:"Bank", icon:"🏦", color:"#ab2b2f"},
     {name:"Borrow", icon:"🤲", color:"#cfca81"},
+    {name:"Trust Received", icon:"🤝", color:"#f2cc8f"},
     {name:"Committee", icon:"👥", color:"#007a04"},
     {name:"Budget", icon:"📋", color:"#b581cf"}
   ];
-  /* Expense picker groups — the 122 EXPENSE_CATS arranged in one series
+  /* Expense picker groups — the 124 EXPENSE_CATS arranged in one series
      for the category picker: [group title, category names in order].
      Every EXPENSE_CATS name appears in exactly one group; the picker
      looks each name up in EXPENSE_CATS for its icon and color, so this
@@ -1627,8 +1634,8 @@
     ["Home", ["Cleaning","Utensils","Crockery","Bedding","Home Repair","Appliances","Furniture","House Rent","Society Charges","Laundry","Toys"]],
     ["Transport", ["Bicycle","Motorcycle","Car","Bike Fuel","Car Fuel","Trip","Air Travel","Traveling"]],
     ["Personal Care", ["Cosmetics","Personal Care","Clothes","Shoes","Barber/Salon","Potter","Spa","Beautician","Cobbler","Tailor","Sewing","Bags"]],
-    ["Bills", ["Mobile Package","Internet Bill","Electricity Bill","Gas Bill","Water Bill"]],
-    ["Giving", ["Masjid","Gifts","Eidi","Puchh","Charity & Alms","Donation","Aid","Lend","Committee"]],
+    ["Bills", ["Mobile Package","Internet Bill","Electricity Bill","Gas Bill","Water Bill","Firewood"]],
+    ["Giving", ["Masjid","Gifts","Eidi","Puchh","Charity & Alms","Donation","Aid","Lend","Trust Given","Committee"]],
     ["Electronics", ["CCTV","Laptop","Mobile","Electronics"]],
     ["Jewelry", ["Gold","Girls Accessories","Boys Accessories"]],
     ["Fun & Shopping", ["Cinema","Dating","Shopping","Fine"]],
@@ -1890,7 +1897,8 @@
      13-category list in INCOME_CATS above (Easypaisa, JazzCash, Online
      Earnings, Salary, Bonus, Gift Credit, House Rent, Shop Rent,
      Business, Other Credits, Bank, Borrow, Committee) — Budget (📋)
-     was added to that list 2026-11-28 on his pick, so 14 Income
+     was added to that list 2026-11-28 on his pick, and Trust Received
+     (🤝) was added 2026-12-02 on his "Add kro", so 15 Income
      categories now. The old Income list (Salary, House Rent,
      Shop Rent, Business, Rent, Gift, Other) is gone: the generic
      "Rent" category is removed, "Gift" is renamed "Gift Credit" and
@@ -1932,7 +1940,7 @@
     return changed;
   }
   migrateIncomeCats();
-  /* Migration — Expense categories: the 122 finalized categories in
+  /* Migration — Expense categories: the 124 finalized categories in
      EXPENSE_CATS above (the original 11 — Lentils, Ghee & Oil, Rice,
      Sugar, Tea, Milk, Spices, Flour, Corn, Fruits, Dry Fruits — plus
      the 10 added 2026-11-27: Desi Ghee, Cosmetics, Personal Care,
@@ -7015,10 +7023,10 @@
     profileName = typeof d.name === "string" ? d.name : "";
     if(d.customCats && Array.isArray(d.customCats.expense) && Array.isArray(d.customCats.income)) customCats = d.customCats;
     /* An old backup can carry the pre-2026-11-27 Income categories —
-       run the same replacement so the restored list matches the new 14. */
+       run the same replacement so the restored list matches the new 15. */
     migrateIncomeCats();
     /* Same for Expense: a restored backup's stored Expense names
-       that are now defaults are de-duplicated so the 122 finalized
+       that are now defaults are de-duplicated so the 124 finalized
        categories show once, from EXPENSE_CATS. */
     migrateExpenseCats();
     /* Notes ride in the backup with the person (ledger) each one
