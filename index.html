@@ -7623,7 +7623,7 @@
     html += setRowHTML("help", SET_ICONS.help, "Help and Feedback", "");
     html += '<div class="set-row"><span class="set-ic">'+SET_ICONS.info+'</span>' +
       '<span class="set-texts"><span class="set-title">Version</span></span>' +
-      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.2</span></div>';
+      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.3</span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">Developed by Muhammad Imran Khan</span></span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">© 2026 Muhammad Imran Khan</span></span></div>';
     main.innerHTML = html;
@@ -8015,6 +8015,9 @@
   }
   function fpRandBytes(n){ var b = new Uint8Array(n); crypto.getRandomValues(b); return b; }
   var fpSupported = false;
+  /* Fingerprint auth in progress (WebAuthn or the native bridge):
+     guards the auto-trigger so it never fires twice at once. */
+  var fpAuthBusy = false;
   function fpNoteText(){
     if(!fpSupported) return "Fingerprint not available on this device.";
     if(fpCredId) return "Fingerprint is on. Unlock with your fingerprint.";
@@ -8076,8 +8079,23 @@
       syncFpSettingsRow();
     }
   }
-  document.getElementById("lockFpBtn").addEventListener("click", function(){
-    if(!fpCredId) return;
+  /* Shows the lock screen (adds the "open" class, syncs which parts
+     are visible, focuses the PIN input when a PIN is set). */
+  function showLockScreen(){
+    syncLockScreen();
+    lockScreen.classList.add("open");
+    if(appPin) setTimeout(function(){ lockPinInput.focus(); }, 80);
+  }
+  /* Triggers the fingerprint unlock (the same action as the
+     "Unlock with Fingerprint" button). On success the app unlocks.
+     On failure/cancel the lock screen is shown as a fallback so the
+     user can retry or use the PIN. Returns true when an auth attempt
+     was started, false when there is no fingerprint to try or one is
+     already running. */
+  function unlockWithFingerprint(){
+    if(!fpCredId || fpAuthBusy) return false;
+    fpAuthBusy = true;
+    // (native branch is inserted here in the APK variant)
     try{
       navigator.credentials.get({ publicKey:{
         challenge: fpRandBytes(32),
@@ -8085,13 +8103,32 @@
         userVerification: "required",
         timeout: 60000
       }}).then(function(){
+        fpAuthBusy = false;
         lockScreen.classList.remove("open");
         lockPinInput.value = "";
         lockError.classList.remove("show"); lockError.textContent = "";
         hideLockRecovery();
         toast("Unlocked ✓");
-      }).catch(function(){ toast("Fingerprint failed. Please try again."); });
-    }catch(e){ toast("Fingerprint failed. Please try again."); }
+      }).catch(function(){ fpAuthBusy = false; showLockScreen(); toast("Fingerprint failed. Please try again."); });
+    }catch(e){ fpAuthBusy = false; showLockScreen(); toast("Fingerprint failed. Please try again."); }
+    return true;
+  }
+  /* Locks the app. If a fingerprint is enrolled the fingerprint
+     prompt is triggered automatically and immediately (the lock
+     screen is NOT shown first); if it fails or is cancelled the lock
+     screen appears as a fallback. If no fingerprint is enrolled the
+     lock screen (PIN input) is shown directly. */
+  function showLock(){
+    if(lockScreen.classList.contains("open") || fpAuthBusy) return;
+    syncLockScreen();
+    if(fpCredId){
+      if(!unlockWithFingerprint()) showLockScreen();
+    } else {
+      showLockScreen();
+    }
+  }
+  document.getElementById("lockFpBtn").addEventListener("click", function(){
+    unlockWithFingerprint();
   });
   if(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create){
     try{
@@ -8100,6 +8137,26 @@
       }).catch(function(){});
     }catch(e){}
   }
+  /* Re-lock when the app returns to the foreground (back key, app
+     switch, tab switch). The user wants the app to lock every time
+     he comes back. Only re-locks when a lock is set and the app is
+     currently unlocked; does nothing when no lock is set. */
+  var wasHidden = false;
+  function relockIfNeeded(){
+    if((appPin || fpCredId) && !lockScreen.classList.contains("open") && !fpAuthBusy){
+      showLock();
+    }
+  }
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden){ wasHidden = true; return; }
+    if(wasHidden){ wasHidden = false; relockIfNeeded(); }
+  });
+  window.addEventListener("pageshow", function(ev){
+    if(ev && ev.persisted) relockIfNeeded();
+  });
+  window.addEventListener("focus", function(){
+    if(wasHidden){ wasHidden = false; relockIfNeeded(); }
+  });
 
   document.addEventListener("keydown", function(ev){
     if(ev.key==="Escape"){ closeCalendar(); closeRangeCalendar(); closeSheet(); closeTopMenu(); closePersonSheet(); closeBackup(); closeBalanceSheet(); closePinSheet(); closeBulkDel(); accountOverlay.classList.remove("open"); categoryOverlay.classList.remove("open"); }
@@ -8545,8 +8602,7 @@
   render();
   syncLockScreen();
   if(appPin || fpCredId){
-    lockScreen.classList.add("open");
-    setTimeout(function(){ if(appPin) lockPinInput.focus(); }, 80);
+    showLock();
   }
 })();
 </script>
