@@ -52,9 +52,9 @@
      Ledger), matching the reference app's top setting */
   .topbar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid #1c241e;display:flex;flex-direction:column;align-items:stretch;padding:0}
   .topbar.hidden{display:none}
-  .header-row{display:flex;align-items:center;gap:4px;padding:0 6px;min-height:50px}
-  .header-row .icon-btn{min-height:50px;width:44px}
-  .app-title{flex:1;min-width:0;font-family:"Dancing Script","Segoe Script","Brush Script MT","Lucida Handwriting",cursive;font-size:26px;font-weight:700;letter-spacing:.3px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:2px}
+  .header-row{display:flex;align-items:center;gap:3px;padding:0 4px;min-height:50px}
+  .header-row .icon-btn{min-height:50px;width:40px}
+  .app-title{flex:1;min-width:0;font-family:"Dancing Script","Segoe Script","Brush Script MT","Lucida Handwriting",cursive;font-size:22px;font-weight:700;letter-spacing:0;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:clip;padding-left:0}
   .tabs-row{display:flex;align-items:stretch;padding:0 6px}
   /* Search page — Search opens as its own full-screen page (like
      Settings / Charts): one search input, results below */
@@ -85,7 +85,7 @@
   /* Top-bar ledger switcher — small avatar at the far left of the top bar;
      shows the active ledger person's photo / icon / initial and opens
      the ledger picker on tap */
-  .top-ledger-btn{background:none;border:0;padding:0 0 0 2px;margin-right:2px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;min-height:50px;width:38px}
+  .top-ledger-btn{background:none;border:0;padding:0;margin-right:0;display:flex;align-items:center;justify-content:center;flex:0 0 auto;min-height:50px;width:34px}
   .top-ledger-btn .person-avatar{width:30px;height:30px;font-size:14px}
   .top-ledger-btn .person-avatar svg{width:17px;height:17px}
   .top-ledger-btn .person-avatar .avatar-glyph{font-size:15px}
@@ -863,7 +863,7 @@
   .help-p{font-size:15.5px;line-height:1.55;color:var(--muted);margin:0}
 
   /* App lock screen */
-  .lock-screen{position:fixed;inset:0;background:var(--bg);z-index:100;display:none;align-items:center;justify-content:center;padding:22px}
+  .lock-screen{position:fixed;inset:0;background:#000;z-index:100;display:none;align-items:center;justify-content:center;padding:22px}
   .lock-screen.open{display:flex}
   .lock-box{width:100%;max-width:340px;text-align:center}
   .lock-box h2{margin:10px 0 6px;font-size:24px}
@@ -951,6 +951,7 @@
 
   @media (max-width:520px){
     .icon-btn{width:36px}
+    .header-row .icon-btn{width:36px}
     .icon-btn svg{width:21px;height:21px}
     .icon-btn img.top-charts-icon{width:21px;height:21px}
     .tab{font-size:15px;padding-left:2px;padding-right:2px;letter-spacing:-.2px}
@@ -984,6 +985,21 @@
     .period-nav .period-label{font-size:17.5px}
     .acct-select{font-size:15.5px}
   }
+  /* Lock screen is always black (both themes): force light, readable
+     text and controls on the black background, in front of it. The
+     light theme otherwise sets dark text (--text #16211a, --muted
+     #5c6c60, --mint #0b6e57) which would be unreadable on black. */
+  .lock-screen{background:#000}
+  .lock-screen .lock-box h2{color:#ffffff}
+  .lock-screen .lock-sub{color:#c9d4cb}
+  .lock-screen .lock-ic svg{fill:#8fe3c8}
+  .lock-screen .lock-box input{background:rgba(255,255,255,.08);border-color:#5c6c60;color:#ffffff}
+  .lock-screen .lock-box input:focus{border-color:#8fe3c8}
+  .lock-screen .lock-q-text{color:#ffffff}
+  .lock-screen .btn-ghost{color:#f2f5f2;border-color:#93a698}
+  .lock-screen #lockForgotBtn{color:#8fe3c8}
+  body.light .lock-screen .lock-box input{background:rgba(255,255,255,.08);color:#ffffff}
+  body.light .lock-screen [style*="color:#c9d4cb"]{color:#c9d4cb !important}
 </style>
 </head>
 <body>
@@ -1313,10 +1329,10 @@
 </div>
 
 <!-- App lock screen -->
-<div class="lock-screen" id="lockScreen" role="dialog" aria-modal="true" aria-label="App locked">
+<div class="lock-screen" id="lockScreen" role="dialog" aria-modal="true" aria-label="My Debit Diary Locked">
   <div class="lock-box">
     <div class="lock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg></div>
-    <h2>App Locked</h2>
+    <h2>My Debit Diary Locked</h2>
     <p class="lock-sub" id="lockSub">Enter your 4-digit PIN to open My Debit Diary.</p>
     <input type="password" id="lockPinInput" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="PIN" />
     <div class="error-msg" id="lockError" style="text-align:left"></div>
@@ -2798,7 +2814,7 @@
     var exp = list.filter(function(e){ return e.type==="expense"; });
     var incTotal = sumType(list,"income"), expTotal = sumType(list,"expense");
     var balance = cf + incTotal - expTotal;
-    var hint = "Tap on '+' to add new item and long press an entry to edit.";
+    var hint = "Tap on '+' to add a new item and long press an entry to edit.";
     var html = "";
     html += dateCardHTML({
       big: d.getDate(),
@@ -7618,7 +7634,7 @@
       '<span class="set-sub" id="fpNote">'+fpNoteText()+'</span></span>' +
       '<button type="button" class="switch'+(fpCredId ? " on" : "")+'" id="fpSwitch" role="switch" aria-checked="'+(fpCredId ? "true" : "false")+'" aria-label="Fingerprint lock"'+(fpSupported ? "" : " disabled")+'><span class="knob"></span></button></div>';
     html += setRowHTML("backup", SET_ICONS.cloud, "Backup and export", "Backup file, export as Excel");
-    html += setRowHTML("data", SET_ICONS.grid, "Data Management", "Manage accounts, Categories");
+    html += setRowHTML("data", SET_ICONS.grid, "Data Management", "Manage accounts, categories");
     html += setRowHTML("preferences", SET_ICONS.gear, "Preferences", "Themes and more");
     html += setRowHTML("help", SET_ICONS.help, "Help and Feedback", "");
     html += '<div class="set-row"><span class="set-ic">'+SET_ICONS.info+'</span>' +
@@ -7912,6 +7928,7 @@
   }
   function tryUnlock(){
     if(appPin && lockPinInput.value === appPin){
+      lastUnlockAt = Date.now(); wasHidden = false;
       lockScreen.classList.remove("open");
       lockPinInput.value = "";
       lockError.classList.remove("show"); lockError.textContent = "";
@@ -8018,6 +8035,14 @@
   /* Fingerprint auth in progress (WebAuthn or the native bridge):
      guards the auto-trigger so it never fires twice at once. */
   var fpAuthBusy = false;
+  /* Time of the last successful unlock (any method): the
+     return-to-foreground handlers ignore the first 2s after an
+     unlock, so the resume that follows a fingerprint prompt
+     dismissing does not immediately re-lock the app and prompt a
+     second time. (On Android the system prompt pauses the WebView,
+     which fires a visibilitychange hide/show pair around the
+     unlock.) */
+  var lastUnlockAt = 0;
   function fpNoteText(){
     if(!fpSupported) return "Fingerprint not available on this device.";
     if(fpCredId) return "Fingerprint is on. Unlock with your fingerprint.";
@@ -8104,6 +8129,7 @@
         timeout: 60000
       }}).then(function(){
         fpAuthBusy = false;
+        lastUnlockAt = Date.now(); wasHidden = false;
         lockScreen.classList.remove("open");
         lockPinInput.value = "";
         lockError.classList.remove("show"); lockError.textContent = "";
@@ -8143,6 +8169,7 @@
      currently unlocked; does nothing when no lock is set. */
   var wasHidden = false;
   function relockIfNeeded(){
+    if(Date.now() - lastUnlockAt < 2000) return;
     if((appPin || fpCredId) && !lockScreen.classList.contains("open") && !fpAuthBusy){
       showLock();
     }
@@ -8234,7 +8261,7 @@
     "No ledgers yet. Tap + to add a person.": "ابھی کوئی کھاتہ نہیں۔ شخص شامل کرنے کے لیے + پر ٹیپ کریں۔",
     "No people yet. Add a person from the Ledger tab first.": "ابھی کوئی شخص نہیں۔ پہلے کھاتہ ٹیب سے ایک شخص شامل کریں۔",
     "No category data.": "زمرے کا کوئی ڈیٹا نہیں۔",
-    "Tap on '+' to add new item and long press an entry to edit.": "نئی چیز شامل کرنے کے لیے '+' پر ٹیپ کریں اور ترمیم کے لیے اندراج کو دیر تک دبائیں۔",
+    "Tap on '+' to add a new item and long press an entry to edit.": "نئی چیز شامل کرنے کے لیے '+' پر ٹیپ کریں اور ترمیم کے لیے اندراج کو دیر تک دبائیں۔",
     "Income vs Expense": "آمدنی بمقابلہ خرچ",
     "Click on each item below for details": "تفصیل کے لیے نیچے ہر چیز پر کلک کریں",
     "Fund transfers between the accounts are excluded from calculation": "اکاؤنٹس کے درمیان رقوم کی منتقلی حساب میں شامل نہیں ہے",
@@ -8260,7 +8287,7 @@
     "Backup and export": "بیک اپ اور ایکسپورٹ",
     "Backup file, export as Excel": "بیک اپ فائل، Excel میں ایکسپورٹ",
     "Data Management": "ڈیٹا مینجمنٹ",
-    "Manage accounts, Categories": "اکاؤنٹس، زمرے سنبھالیں",
+    "Manage accounts, categories": "اکاؤنٹس، زمرے سنبھالیں",
     "Preferences": "ترجیحات", "Themes and more": "تھیمز اور مزید",
     "Theme": "تھیم", "Dark": "گہرا", "Light": "روشن", "Date format": "تاریخ کا فارمیٹ",
     "The symbol is shown with every amount in the app.": "یہ علامت ایپ میں ہر رقم کے ساتھ دکھائی جاتی ہے۔",
@@ -8311,7 +8338,7 @@
     "Your answer": "آپ کا جواب",
     "Answer": "جواب",
     'The app will ask for this PIN every time it opens. If you forget it, tap "Forgot PIN" on the lock screen and answer your security question to set a new PIN — your data stays safe.': "ایپ ہر بار کھلنے پر یہ PIN مانگے گی۔ اگر آپ بھول جائیں تو لاک اسکرین پر 'PIN بھول گئے؟' پر ٹیپ کریں اور اپنے حفاظتی سوال کا جواب دے کر نیا PIN مقرر کریں — آپ کا ڈیٹا محفوظ رہے گا۔",
-    "Turn On Lock": "لاک آن کریں", "App Locked": "ایپ لاک ہے",
+    "Turn On Lock": "لاک آن کریں", "My Debit Diary Locked": "My Debit Diary Locked",
     "Enter your 4-digit PIN to open My Debit Diary.": "My Debit Diary کھولنے کے لیے اپنا 4 ہندسوں کا PIN لکھیں۔",
     "Unlock": "کھولیں", "Forgot PIN?": "PIN بھول گئے؟",
     "Check Answer": "جواب جانچیں",
@@ -8541,7 +8568,7 @@
     setText("cancelPinBtn", "Cancel"); setText("savePinBtn", "Turn On Lock");
     /* Lock screen */
     var lh = document.querySelector(".lock-box h2");
-    if(lh) lh.textContent = tr("App Locked");
+    if(lh) lh.textContent = tr("My Debit Diary Locked");
     var ls2 = document.querySelector(".lock-sub");
     if(ls2) ls2.textContent = tr(lockSubText());
     setText("lockUnlockBtn", "Unlock"); setText("lockForgotBtn", "Forgot PIN?");
