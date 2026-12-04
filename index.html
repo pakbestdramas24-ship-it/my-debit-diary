@@ -1329,7 +1329,7 @@
 </div>
 
 <!-- App lock screen -->
-<div class="lock-screen" id="lockScreen" role="dialog" aria-modal="true" aria-label="My Debit Diary Locked">
+<div class="lock-screen open" id="lockScreen" role="dialog" aria-modal="true" aria-label="My Debit Diary Locked">
   <div class="lock-box">
     <div class="lock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg></div>
     <h2>My Debit Diary Locked</h2>
@@ -8109,7 +8109,7 @@
   function showLockScreen(){
     syncLockScreen();
     lockScreen.classList.add("open");
-    if(appPin) setTimeout(function(){ lockPinInput.focus(); }, 80);
+    if(appPin) setTimeout(function(){ if(!fpAuthBusy) lockPinInput.focus(); }, 80);
   }
   /* Triggers the fingerprint unlock (the same action as the
      "Unlock with Fingerprint" button). On success the app unlocks.
@@ -8139,18 +8139,19 @@
     }catch(e){ fpAuthBusy = false; showLockScreen(); toast("Fingerprint failed. Please try again."); }
     return true;
   }
-  /* Locks the app. If a fingerprint is enrolled the fingerprint
-     prompt is triggered automatically and immediately (the lock
-     screen is NOT shown first); if it fails or is cancelled the lock
-     screen appears as a fallback. If no fingerprint is enrolled the
-     lock screen (PIN input) is shown directly. */
+  /* Locks the app. The black lock screen ("My Debit Diary Locked")
+     is shown FIRST so it is the backdrop behind the fingerprint
+     prompt (the Daily view is never visible while locked); the
+     fingerprint prompt is then triggered automatically on top of it.
+     If it fails or is cancelled the black lock screen stays as the
+     fallback. If no fingerprint is enrolled the lock screen (PIN
+     input) is shown directly. */
   function showLock(){
-    if(lockScreen.classList.contains("open") || fpAuthBusy) return;
+    if(fpAuthBusy) return;
     syncLockScreen();
+    showLockScreen();
     if(fpCredId){
-      if(!unlockWithFingerprint()) showLockScreen();
-    } else {
-      showLockScreen();
+      unlockWithFingerprint();
     }
   }
   document.getElementById("lockFpBtn").addEventListener("click", function(){
@@ -8630,6 +8631,8 @@
   syncLockScreen();
   if(appPin || fpCredId){
     showLock();
+  } else {
+    lockScreen.classList.remove("open");
   }
 })();
 </script>
