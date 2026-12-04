@@ -1317,7 +1317,7 @@
   <div class="lock-box">
     <div class="lock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg></div>
     <h2>App Locked</h2>
-    <p class="lock-sub">Enter your 4-digit PIN to open My Debit Diary.</p>
+    <p class="lock-sub" id="lockSub">Enter your 4-digit PIN to open My Debit Diary.</p>
     <input type="password" id="lockPinInput" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="PIN" />
     <div class="error-msg" id="lockError" style="text-align:left"></div>
     <button class="btn btn-primary" id="lockUnlockBtn" style="width:100%">Unlock</button>
@@ -7623,7 +7623,7 @@
     html += setRowHTML("help", SET_ICONS.help, "Help and Feedback", "");
     html += '<div class="set-row"><span class="set-ic">'+SET_ICONS.info+'</span>' +
       '<span class="set-texts"><span class="set-title">Version</span></span>' +
-      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.1</span></div>';
+      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.2</span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">Developed by Muhammad Imran Khan</span></span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">© 2026 Muhammad Imran Khan</span></span></div>';
     main.innerHTML = html;
@@ -7640,7 +7640,7 @@
       if(appPin){
         appPin = "";
         secQ = {q:"", a:""};
-        fpCredId = ""; /* turning the whole lock off also removes the fingerprint */
+        /* PIN only — the fingerprint lock is independent and stays as it is */
         persist(); render();
         toast("App lock is off");
       } else {
@@ -7649,7 +7649,6 @@
     });
     document.getElementById("fpSwitch").addEventListener("click", function(){
       if(!fpSupported){ toast("Fingerprint not available on this device."); return; }
-      if(!appPin){ openPinSheet(); return; }
       if(fpCredId){
         fpCredId = ""; /* disabling fingerprint never removes the PIN */
         persist(); render();
@@ -7992,14 +7991,16 @@
     toast("New PIN set ✓");
   });
 
-  /* ---------- Fingerprint lock (added 2026-12-04) ----------
+  /* ---------- Fingerprint lock (added 2026-12-04, standalone 2026-12-04) ----------
      Same WebAuthn pattern as TitleVault. The fingerprint itself never
      leaves the device and is never stored — only the credential id
-     (fpCredId, base64url) is saved in localStorage. The 4-digit PIN
-     always stays as the fallback: fingerprint is an extra way to
-     unlock, never a replacement. Turning the whole App lock off also
-     removes the fingerprint; disabling fingerprint alone never
-     removes the PIN. */
+     (fpCredId, base64url) is saved in localStorage. Fingerprint is a
+     fully independent lock: it needs no PIN at all. The app is locked
+     when a PIN is set OR a fingerprint is enrolled. Turning the App
+     lock (PIN) off never removes the fingerprint, and turning the
+     fingerprint off never removes the PIN. With fingerprint as the
+     only lock there is no PIN fallback — the user retries the
+     fingerprint. */
   function fpB64url(buf){
     var b = new Uint8Array(buf), s = "";
     for(var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
@@ -8016,13 +8017,30 @@
   var fpSupported = false;
   function fpNoteText(){
     if(!fpSupported) return "Fingerprint not available on this device.";
-    if(!appPin) return "Set a PIN first to enable fingerprint.";
-    if(fpCredId) return "Fingerprint is on. Your PIN still works as a backup.";
-    return "Unlock with your fingerprint on the lock screen. Your PIN still works as a backup.";
+    if(fpCredId) return "Fingerprint is on. Unlock with your fingerprint.";
+    return "Unlock with your fingerprint on the lock screen.";
   }
   function syncFpLockBtn(){
     var b = document.getElementById("lockFpBtn");
-    if(b) b.hidden = !(appPin && fpCredId && fpSupported);
+    if(b) b.hidden = !(fpCredId && fpSupported);
+  }
+  function lockSubText(){
+    if(appPin && fpCredId) return "Enter your 4-digit PIN or use your fingerprint to open My Debit Diary.";
+    if(fpCredId) return "Unlock with your fingerprint to open My Debit Diary.";
+    return "Enter your 4-digit PIN to open My Debit Diary.";
+  }
+  /* Shows/hides the lock-screen parts for whichever lock(s) exist:
+     PIN only -> PIN input + Unlock + Forgot PIN; fingerprint only ->
+     fingerprint button only; both -> everything. */
+  function syncLockScreen(){
+    var hasPin = !!appPin, hasFp = !!(fpCredId && fpSupported);
+    lockPinInput.style.display = hasPin ? "" : "none";
+    document.getElementById("lockUnlockBtn").style.display = hasPin ? "" : "none";
+    document.getElementById("lockForgotBtn").style.display = hasPin ? "" : "none";
+    if(!hasPin) hideLockRecovery();
+    var ls = document.getElementById("lockSub");
+    if(ls) ls.textContent = tr(lockSubText());
+    syncFpLockBtn();
   }
   function syncFpSettingsRow(){
     var sw = document.getElementById("fpSwitch"), note = document.getElementById("fpNote");
@@ -8034,7 +8052,6 @@
     }
   }
   function enrollFingerprint(){
-    if(!appPin){ openPinSheet(); return; }
     if(!fpSupported){ toast("Fingerprint not available on this device."); syncFpSettingsRow(); return; }
     try{
       navigator.credentials.create({ publicKey:{
@@ -8045,23 +8062,22 @@
         authenticatorSelection: { authenticatorAttachment:"platform", userVerification:"required" },
         timeout: 60000
       }}).then(function(cred){
-        if(!appPin) return;
         fpCredId = fpB64url(cred.rawId);
-        persist(); syncFpLockBtn();
+        persist(); syncLockScreen();
         if(state.tab === "settings") render();
         syncFpSettingsRow();
         toast("Fingerprint unlock on 👆");
       }).catch(function(){
-        toast("Fingerprint setup failed — your PIN still works.");
+        toast("Fingerprint setup failed. Please try again.");
         syncFpSettingsRow();
       });
     }catch(e){
-      toast("Fingerprint setup failed — your PIN still works.");
+      toast("Fingerprint setup failed. Please try again.");
       syncFpSettingsRow();
     }
   }
   document.getElementById("lockFpBtn").addEventListener("click", function(){
-    if(!appPin || !fpCredId) return;
+    if(!fpCredId) return;
     try{
       navigator.credentials.get({ publicKey:{
         challenge: fpRandBytes(32),
@@ -8074,13 +8090,13 @@
         lockError.classList.remove("show"); lockError.textContent = "";
         hideLockRecovery();
         toast("Unlocked ✓");
-      }).catch(function(){ toast("Fingerprint failed — use your PIN."); });
-    }catch(e){ toast("Fingerprint failed — use your PIN."); }
+      }).catch(function(){ toast("Fingerprint failed. Please try again."); });
+    }catch(e){ toast("Fingerprint failed. Please try again."); }
   });
   if(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create){
     try{
       PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(function(ok){
-        fpSupported = !!ok; syncFpSettingsRow(); syncFpLockBtn();
+        fpSupported = !!ok; syncFpSettingsRow(); syncLockScreen();
       }).catch(function(){});
     }catch(e){}
   }
@@ -8470,7 +8486,7 @@
     var lh = document.querySelector(".lock-box h2");
     if(lh) lh.textContent = tr("App Locked");
     var ls2 = document.querySelector(".lock-sub");
-    if(ls2) ls2.textContent = tr("Enter your 4-digit PIN to open My Debit Diary.");
+    if(ls2) ls2.textContent = tr(lockSubText());
     setText("lockUnlockBtn", "Unlock"); setText("lockForgotBtn", "Forgot PIN?");
     var fl = document.querySelectorAll("#lockForgotBox .lock-forgot-label");
     if(fl[0]) fl[0].textContent = tr("Security question");
@@ -8527,10 +8543,10 @@
   applyLanguage();
   persist();
   render();
-  syncFpLockBtn();
-  if(appPin){
+  syncLockScreen();
+  if(appPin || fpCredId){
     lockScreen.classList.add("open");
-    setTimeout(function(){ lockPinInput.focus(); }, 80);
+    setTimeout(function(){ if(appPin) lockPinInput.focus(); }, 80);
   }
 })();
 </script>
