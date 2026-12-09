@@ -4703,34 +4703,59 @@
   }
 
   /* ---------- PDF export ---------- */
-  /* True inside the APK (either native bridge exists). The
-     fingerprint bridge (MDDNative) is attached only on API 28+;
-     the auth bridge (MDDAuth) is attached on every API level. */
+  /* True inside the APK (any native bridge exists). The fingerprint
+     bridge (MDDNative) is attached only on API 28+; the file and
+     Drive bridges (MDDFiles, MDDDrive) are attached on every API
+     level. */
   function isMddApk(){
     return (typeof window.MDDNative !== "undefined" && !!window.MDDNative) ||
-      (typeof window.MDDAuth !== "undefined" && !!window.MDDAuth);
+      (typeof window.MDDAuth !== "undefined" && !!window.MDDAuth) ||
+      (typeof window.MDDFiles !== "undefined" && !!window.MDDFiles) ||
+      (typeof window.MDDDrive !== "undefined" && !!window.MDDDrive);
   }
+  /* True when the native file bridge exists (APK only). */
+  function mddNativeSaveFile(){
+    return typeof window.MDDFiles !== "undefined" && !!window.MDDFiles &&
+      typeof window.MDDFiles.saveFile === "function";
+  }
+  /* Sends a blob to the native bridge, which writes it straight into
+     the phone's Downloads folder (MediaStore, API 29+). Resolves
+     true only when the file was really written. */
+  function saveBlobNative(name, blob){
+    return new Promise(function(resolve){
+      var reader = new FileReader();
+      reader.onload = function(){
+        var ok = false;
+        try{
+          var b64 = String(reader.result || "").split(",")[1] || "";
+          ok = !!window.MDDFiles.saveFile(name, b64, blob.type || "application/octet-stream");
+        }catch(e){ ok = false; }
+        resolve(ok);
+      };
+      reader.onerror = function(){ resolve(false); };
+      try{ reader.readAsDataURL(blob); }catch(e){ resolve(false); }
+    });
+  }
+  /* Saves a file and reports where it went. APK: the native bridge
+     writes it into the phone's Downloads folder — the Web Share API
+     does not exist in an Android WebView (navigator.share is
+     undefined there), and a plain <a download> click does nothing
+     without a DownloadListener, so both old paths silently saved
+     nothing while the toast claimed success. Browsers keep the
+     direct download. Resolves "native" (saved to Downloads),
+     "browser" (browser download started) or "failed". */
   function downloadBlob(name, blob){
-    /* APK: a programmatic <a download> click does nothing in the
-       WebView (no DownloadListener), so the toast lied and no file
-       was made. Share the file through the Android share sheet
-       instead — the user can save it to Downloads or Drive. Browsers
-       keep the direct download. Returns true when shared. */
-    var file = null;
-    try{ file = new File([blob], name, {type: blob.type || "application/octet-stream"}); }catch(e){ file = null; }
-    if(file && isMddApk() &&
-       navigator.canShare && navigator.canShare({files: [file]})){
-      try{
-        navigator.share({files: [file], title: "My Debit Diary"}).catch(function(){});
-        return true;
-      }catch(e){}
+    if(mddNativeSaveFile()){
+      return saveBlobNative(name, blob).then(function(ok){
+        return ok ? "native" : "failed";
+      });
     }
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
     a.href = url; a.download = name;
     document.body.appendChild(a); a.click();
     setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 400);
-    return false;
+    return Promise.resolve("browser");
   }
   function pdfEscapeText(s){ return String(s).replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)"); }
   function winAnsiBytes(str){
@@ -5207,8 +5232,11 @@
   }
   function downloadStyledPDF(model, heading, name, genStamp){
     scriptImagesReady().then(function(){
-      var shared = downloadBlob(pdfFileName(heading), buildStyledPDF(model, heading, name, genStamp));
-      toast(shared ? "PDF shared ✓" : "PDF downloaded ✓");
+      downloadBlob(pdfFileName(heading), buildStyledPDF(model, heading, name, genStamp)).then(function(where){
+        if(where === "native") toast("PDF saved to Downloads ✓");
+        else if(where === "browser") toast("PDF downloaded ✓");
+        else toast("Could not save the PDF. Please try again.");
+      });
     });
   }
   function shareStyledPDF(model, heading, name, genStamp){
@@ -5461,8 +5489,11 @@
   }
   function downloadChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets){
     scriptImagesReady().then(function(){
-      var shared = downloadBlob(pdfFileName(heading), buildChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets));
-      toast(shared ? "PDF shared ✓" : "PDF downloaded ✓");
+      downloadBlob(pdfFileName(heading), buildChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets)).then(function(where){
+        if(where === "native") toast("PDF saved to Downloads ✓");
+        else if(where === "browser") toast("PDF downloaded ✓");
+        else toast("Could not save the PDF. Please try again.");
+      });
     });
   }
   function shareChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets){
@@ -7039,8 +7070,11 @@
   }
   function doBackup(){
     var blob = new Blob([JSON.stringify(buildBackupData(), null, 2)], {type:"application/json"});
-    var shared = downloadBlob("my-debit-diary-backup-" + todayKey() + ".json", blob);
-    toast(shared ? "Backup shared ✓" : "Backup downloaded ✓");
+    downloadBlob("my-debit-diary-backup-" + todayKey() + ".json", blob).then(function(where){
+      if(where === "native") toast("Backup saved to Downloads ✓");
+      else if(where === "browser") toast("Backup downloaded ✓");
+      else toast("Could not save the backup file. Please try again.");
+    });
   }
   document.getElementById("doBackupBtn").addEventListener("click", doBackup);
   document.getElementById("doRestoreBtn").addEventListener("click", function(){
@@ -7214,11 +7248,11 @@
   }
   function gdriveConnected(){
     if(gdriveTokenValid()) return true;
-    /* Expired access token but a refresh token exists (APK code
-       flow) — the session can renew itself before any Drive call,
-       so it stays connected and the user is never asked to sign
-       in again. The browser GIS flow has no refresh token. */
-    return !!(gdriveToken() && (lsGet(LS_GDRIVE_REFRESH) || ""));
+    /* APK (native AccountManager flow): the bridge can re-issue a
+       fresh token from the phone's Google account, so a stored
+       native session stays connected even after the access token
+       expires. The browser GIS flow has no such renewal. */
+    return !!(isMddApk() && lsGet(LS_GDRIVE_NATIVE) === "1");
   }
   function gdriveSessionExpired(){ return !!gdriveToken() && !gdriveConnected(); }
   function gdriveClearSession(){
@@ -7289,69 +7323,59 @@
      Google blocks OAuth sign-in inside a WebView ("Access blocked:
      Authorization Error") and a Web client cannot use a file://
      origin, so "Connect Google Drive" cannot work inside the APK
-     the way it works in a browser. In the APK the sign-in runs in
-     the phone's real browser through the native bridge, using the
-     Authorization Code + PKCE flow with a "Desktop app" OAuth
-     client (no client secret in the app) and a custom-scheme
-     redirect back into the app. The Desktop client ID lives in
-     GOOGLE_DRIVE_NATIVE_CLIENT_ID; until it is set, the APK shows
-     what is needed instead of failing silently. */
-  var GOOGLE_DRIVE_NATIVE_CLIENT_ID = "669812956090-erf8vntf1v2099lrhjv6ic48p94u4jkc.apps.googleusercontent.com";
-  var GDRIVE_NATIVE_REDIRECT = "com.mydebitdiary.app:/oauth2redirect";
-  var gdrivePkceVerifier = "";
-  function gdriveB64Url(bytes){
-    var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    var s = "", i;
-    for(i=0;i<bytes.length;i+=3){
-      var b1 = bytes[i], b2 = (i+1<bytes.length)?bytes[i+1]:0, b3 = (i+2<bytes.length)?bytes[i+2]:0;
-      s += chars[b1>>2] + chars[((b1&3)<<4)|(b2>>4)] + (i+1<bytes.length ? chars[((b2&15)<<2)|(b3>>6)] : "") + (i+2<bytes.length ? chars[b3&63] : "");
-    }
-    return s;
+     the way it works in a browser. The Custom Tab + Authorization
+     Code + PKCE route was tried and Google rejects it for an
+     Android client ("Custom URI scheme is not enabled for your
+     Android [client]") — a custom-scheme redirect is not allowed
+     for Android clients in a plain browser request. So the APK
+     signs in through the native bridge (window.MDDDrive), which
+     uses Android's AccountManager: the user picks their Google
+     account on the phone once, and Google returns an access token
+     for the drive.file scope directly — no browser, no redirect
+     URI, no client ID in the page, no code exchange. The Android
+     OAuth client (package + signing-key SHA-1) is what identifies
+     the app to Google. The bridge re-issues a fresh token when
+     the stored one expires, so the user is never asked to sign in
+     again. */
+  var LS_GDRIVE_NATIVE = "mdd-web-gdrive-native-v1";
+  function gdriveNativeAvailable(){
+    return typeof window.MDDDrive !== "undefined" && !!window.MDDDrive &&
+      typeof window.MDDDrive.getToken === "function";
+  }
+  /* Asks the native bridge for a Drive access token and stores it.
+     Resolves true when a token was stored. The bridge delivers the
+     token (and the account email) back through
+     window.__mddDriveToken / window.__mddDriveTokenError. */
+  function gdriveRequestNativeToken(){
+    return new Promise(function(resolve){
+      var done = false;
+      function finish(ok){ if(done) return; done = true; resolve(ok); }
+      window.__mddDriveToken = function(token, email){
+        if(!token){ finish(false); return; }
+        lsSet(LS_GDRIVE_TOKEN, token);
+        /* AccountManager tokens last about an hour; keep a
+           one-minute safety margin. */
+        lsSet(LS_GDRIVE_EXPIRY, String(Date.now() + 3540 * 1000));
+        if(email) lsSet(LS_GDRIVE_EMAIL, email);
+        lsSet(LS_GDRIVE_NATIVE, "1");
+        finish(true);
+      };
+      window.__mddDriveTokenError = function(){ finish(false); };
+      try{ window.MDDDrive.getToken(gdriveEmail() || ""); }
+      catch(e){ finish(false); }
+    });
   }
   function gdriveStartNative(){
-    if(!GOOGLE_DRIVE_NATIVE_CLIENT_ID){
-      gdriveSetMsg("Google blocks sign-in inside the app. A one-time setup is needed — ask Gulshareen to add the Desktop OAuth client ID.", false);
-      return;
-    }
-    if(typeof window.MDDAuth === "undefined" || !window.MDDAuth || !window.MDDAuth.openAuth){
+    if(!gdriveNativeAvailable()){
       gdriveSetMsg("Google Drive sign-in is not available in this view.", false);
       return;
     }
-    var rnd = new Uint8Array(32), i;
-    try{ crypto.getRandomValues(rnd); }catch(e){ for(i=0;i<32;i++) rnd[i] = Math.floor(Math.random()*256); }
-    gdrivePkceVerifier = gdriveB64Url(rnd);
-    crypto.subtle.digest("SHA-256", new TextEncoder().encode(gdrivePkceVerifier)).then(function(buf){
-      var challenge = gdriveB64Url(new Uint8Array(buf));
-      var url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=" + encodeURIComponent(GOOGLE_DRIVE_NATIVE_CLIENT_ID) +
-        "&redirect_uri=" + encodeURIComponent(GDRIVE_NATIVE_REDIRECT) +
-        "&response_type=code&scope=" + encodeURIComponent(GDRIVE_SCOPE) +
-        "&code_challenge=" + challenge + "&code_challenge_method=S256&access_type=offline&prompt=consent";
-      try{ window.MDDAuth.openAuth(url); }
-      catch(e){ gdriveSetMsg("Could not open Google sign-in. Please try again.", false); }
-    }, function(){ gdriveSetMsg("Could not start Google sign-in. Please try again.", false); });
+    gdriveSetMsg("Opening Google sign-in…", true);
+    gdriveRequestNativeToken().then(function(ok){
+      if(ok){ gdriveSetMsg("Connected to Google Drive ✓", true); gdriveFetchEmail(true); }
+      else gdriveSetMsg("Google sign-in failed. Please try again.", false);
+    });
   }
-  /* Called by the APK (MainActivity.onNewIntent) with the auth code
-     the browser returned to the app's custom-scheme redirect. */
-  window.__mddDriveCode = function(code){
-    if(!code || !gdrivePkceVerifier){ gdriveSetMsg("Google sign-in failed. Please try again.", false); return; }
-    var body = "client_id=" + encodeURIComponent(GOOGLE_DRIVE_NATIVE_CLIENT_ID) +
-      "&code=" + encodeURIComponent(code) +
-      "&code_verifier=" + encodeURIComponent(gdrivePkceVerifier) +
-      "&grant_type=authorization_code&redirect_uri=" + encodeURIComponent(GDRIVE_NATIVE_REDIRECT);
-    fetch("https://oauth2.googleapis.com/token", {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body: body})
-      .then(function(r){ return r.json(); })
-      .then(function(resp){
-        if(!resp || resp.error || !resp.access_token){ gdriveSetMsg("Google sign-in failed. Please try again.", false); return; }
-        var secs = parseInt(resp.expires_in, 10);
-        if(isNaN(secs) || secs <= 0) secs = 3600;
-        lsSet(LS_GDRIVE_TOKEN, resp.access_token);
-        lsSet(LS_GDRIVE_EXPIRY, String(Date.now() + Math.max(60, secs - 60) * 1000));
-        if(resp.refresh_token) lsSet(LS_GDRIVE_REFRESH, resp.refresh_token);
-        gdrivePkceVerifier = "";
-        gdriveSetMsg("Connected to Google Drive ✓", true);
-        gdriveFetchEmail(true);
-      }, function(){ gdriveSetMsg("Google sign-in failed. Please try again.", false); });
-  };
   function gdriveConnect(){
     /* In the APK, Google sign-in must run in the real browser (see
        the native flow above) — the WebView is blocked by Google. */
@@ -7379,39 +7403,28 @@
     if(t && gdriveLibReady() && typeof google.accounts.oauth2.revoke === "function"){
       try{ google.accounts.oauth2.revoke(t, function(){}); }catch(e){}
     }
+    /* APK (native flow): revoke the token server-side and clear the
+       phone's cached copy too. */
+    if(t && isMddApk()){
+      try{ fetch("https://oauth2.googleapis.com/revoke", {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body:"token=" + encodeURIComponent(t)}).catch(function(){}); }catch(e){}
+      try{ if(window.MDDDrive && typeof window.MDDDrive.revokeToken === "function") window.MDDDrive.revokeToken(t); }catch(e){}
+    }
     gdriveClearSession();
-    lsRemove(LS_GDRIVE_EMAIL); lsRemove(LS_GDRIVE_FILEID); lsRemove(LS_GDRIVE_REFRESH);
+    lsRemove(LS_GDRIVE_EMAIL); lsRemove(LS_GDRIVE_FILEID); lsRemove(LS_GDRIVE_REFRESH); lsRemove(LS_GDRIVE_NATIVE);
     gdriveSetMsg("Disconnected from Google Drive.", true);
   }
   /* Ensures a usable access token before a Drive backup/restore.
-     The APK code flow returns a refresh token (access_type=offline),
-     so an expired access token is refreshed silently and the user is
-     NOT asked to sign in again. The browser GIS flow has no refresh
-     token, so there it still asks to reconnect. A failed refresh
-     clears the stored refresh token (it is revoked or invalid);
-     a plain network failure keeps it for the next try. */
+     APK (native AccountManager flow): an expired access token is
+     re-issued silently by the bridge from the phone's Google
+     account, so the user is NOT asked to sign in again. The
+     browser GIS flow has no refresh token, so there it still asks
+     to reconnect. */
   function gdriveEnsureToken(){
     if(gdriveTokenValid()) return Promise.resolve(true);
-    var rt = lsGet(LS_GDRIVE_REFRESH) || "";
-    if(!gdriveToken() || !rt) return Promise.resolve(false);
-    var body = "client_id=" + encodeURIComponent(GOOGLE_DRIVE_NATIVE_CLIENT_ID) +
-      "&refresh_token=" + encodeURIComponent(rt) + "&grant_type=refresh_token";
-    return fetch("https://oauth2.googleapis.com/token", {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body: body})
-      .then(function(r){ return r.json(); })
-      .then(function(resp){
-        if(!resp || resp.error || !resp.access_token){
-          gdriveClearSession(); lsRemove(LS_GDRIVE_REFRESH);
-          return false;
-        }
-        var secs = parseInt(resp.expires_in, 10);
-        if(isNaN(secs) || secs <= 0) secs = 3600;
-        lsSet(LS_GDRIVE_TOKEN, resp.access_token);
-        lsSet(LS_GDRIVE_EXPIRY, String(Date.now() + Math.max(60, secs - 60) * 1000));
-        if(resp.refresh_token) lsSet(LS_GDRIVE_REFRESH, resp.refresh_token);
-        return true;
-      }, function(){
-        return false;
-      });
+    if(isMddApk() && gdriveNativeAvailable()){
+      return gdriveRequestNativeToken();
+    }
+    return Promise.resolve(false);
   }
   function gdriveFetch(url, opts){
     opts = opts || {};
@@ -7677,7 +7690,7 @@
     html += setRowHTML("help", SET_ICONS.help, "Help and Feedback", "");
     html += '<div class="set-row"><span class="set-ic">'+SET_ICONS.info+'</span>' +
       '<span class="set-texts"><span class="set-title">Version</span></span>' +
-      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.9</span></div>';
+      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">3.0</span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">Developed by Muhammad Imran Khan</span></span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">© 2026 Muhammad Imran Khan</span></span></div>';
     main.innerHTML = html;
