@@ -7233,6 +7233,7 @@
   var LS_GDRIVE_EMAIL = "mdd-web-gdrive-email-v1";
   var LS_GDRIVE_EXPIRY = "mdd-web-gdrive-expiry-v1";
   var LS_GDRIVE_FILEID = "mdd-web-gdrive-fileid-v1";
+  var LS_GDRIVE_REFRESH = "mdd-web-gdrive-refresh-v1";
   var gdriveTokenClient = null;
   var gdriveBusy = false;
   var gdriveMsgText = "";
@@ -7246,10 +7247,18 @@
   }
   function gdriveToken(){ return lsGet(LS_GDRIVE_TOKEN) || ""; }
   function gdriveEmail(){ return lsGet(LS_GDRIVE_EMAIL) || ""; }
-  function gdriveConnected(){
+  function gdriveTokenValid(){
     if(!gdriveToken()) return false;
     var exp = parseInt(lsGet(LS_GDRIVE_EXPIRY), 10);
     return !isNaN(exp) && Date.now() < exp;
+  }
+  function gdriveConnected(){
+    if(gdriveTokenValid()) return true;
+    /* Expired access token but a refresh token exists (APK code
+       flow) — the session can renew itself before any Drive call,
+       so it stays connected and the user is never asked to sign
+       in again. The browser GIS flow has no refresh token. */
+    return !!(gdriveToken() && (lsGet(LS_GDRIVE_REFRESH) || ""));
   }
   function gdriveSessionExpired(){ return !!gdriveToken() && !gdriveConnected(); }
   function gdriveClearSession(){
@@ -7377,6 +7386,7 @@
         if(isNaN(secs) || secs <= 0) secs = 3600;
         lsSet(LS_GDRIVE_TOKEN, resp.access_token);
         lsSet(LS_GDRIVE_EXPIRY, String(Date.now() + Math.max(60, secs - 60) * 1000));
+        if(resp.refresh_token) lsSet(LS_GDRIVE_REFRESH, resp.refresh_token);
         gdrivePkceVerifier = "";
         gdriveSetMsg("Connected to Google Drive ✓", true);
         gdriveFetchEmail(true);
@@ -7410,31 +7420,53 @@
       try{ google.accounts.oauth2.revoke(t, function(){}); }catch(e){}
     }
     gdriveClearSession();
-    lsRemove(LS_GDRIVE_EMAIL); lsRemove(LS_GDRIVE_FILEID);
+    lsRemove(LS_GDRIVE_EMAIL); lsRemove(LS_GDRIVE_FILEID); lsRemove(LS_GDRIVE_REFRESH);
     gdriveSetMsg("Disconnected from Google Drive.", true);
   }
-  /* Returns false (with a clear message) when there is no usable
-     session — including a stored token that has expired, which is
-     cleared so the user is asked to reconnect. */
-  function gdriveRequireConnection(){
-    if(!gdriveToken()){
-      gdriveSetMsg("Connect Google Drive first.", false);
-      return false;
-    }
-    if(!gdriveConnected()){
-      gdriveClearSession();
-      gdriveSetMsg("Your Google Drive session has expired. Please reconnect.", false);
-      return false;
-    }
-    return true;
+  /* Ensures a usable access token before a Drive backup/restore.
+     The APK code flow returns a refresh token (access_type=offline),
+     so an expired access token is refreshed silently and the user is
+     NOT asked to sign in again. The browser GIS flow has no refresh
+     token, so there it still asks to reconnect. A failed refresh
+     clears the stored refresh token (it is revoked or invalid);
+     a plain network failure keeps it for the next try. */
+  function gdriveEnsureToken(){
+    if(gdriveTokenValid()) return Promise.resolve(true);
+    var rt = lsGet(LS_GDRIVE_REFRESH) || "";
+    if(!gdriveToken() || !rt) return Promise.resolve(false);
+    var body = "client_id=" + encodeURIComponent(GOOGLE_DRIVE_NATIVE_CLIENT_ID) +
+      "&refresh_token=" + encodeURIComponent(rt) + "&grant_type=refresh_token";
+    return fetch("https://oauth2.googleapis.com/token", {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body: body})
+      .then(function(r){ return r.json(); })
+      .then(function(resp){
+        if(!resp || resp.error || !resp.access_token){
+          gdriveClearSession(); lsRemove(LS_GDRIVE_REFRESH);
+          return false;
+        }
+        var secs = parseInt(resp.expires_in, 10);
+        if(isNaN(secs) || secs <= 0) secs = 3600;
+        lsSet(LS_GDRIVE_TOKEN, resp.access_token);
+        lsSet(LS_GDRIVE_EXPIRY, String(Date.now() + Math.max(60, secs - 60) * 1000));
+        if(resp.refresh_token) lsSet(LS_GDRIVE_REFRESH, resp.refresh_token);
+        return true;
+      }, function(){
+        return false;
+      });
   }
   function gdriveFetch(url, opts){
     opts = opts || {};
     var headers = {};
     if(opts.headers) Object.keys(opts.headers).forEach(function(k){ headers[k] = opts.headers[k]; });
-    headers["Authorization"] = "Bearer " + gdriveToken();
-    opts.headers = headers;
-    return fetch(url, opts).then(function(res){
+    return gdriveEnsureToken().then(function(ok){
+      if(!ok){
+        var e = new Error("auth");
+        e.gdriveAuth = true;
+        throw e;
+      }
+      headers["Authorization"] = "Bearer " + gdriveToken();
+      opts.headers = headers;
+      return fetch(url, opts);
+    }).then(function(res){
       if(res.status === 401){
         gdriveClearSession();
         var err = new Error("auth");
@@ -7463,9 +7495,15 @@
   }
   function gdriveBackupToDrive(){
     if(gdriveBusy) return;
-    if(!gdriveRequireConnection()) return;
+    if(!gdriveToken()){ gdriveSetMsg("Connect Google Drive first.", false); return; }
     gdriveBusy = true;
     gdriveSetMsg("Backing up to Google Drive…", true);
+    gdriveEnsureToken().then(function(ok){
+      if(!ok){ gdriveBusy = false; gdriveSetMsg("Your Google Drive session has expired. Please reconnect.", false); return; }
+      gdriveBackupToDriveRun();
+    });
+  }
+  function gdriveBackupToDriveRun(){
     var json = JSON.stringify(buildBackupData(), null, 2);
     function uploadMedia(fileId){
       return gdriveFetch("https://www.googleapis.com/upload/drive/v3/files/" +
@@ -7505,9 +7543,15 @@
   }
   function gdriveRestoreFromDrive(){
     if(gdriveBusy) return;
-    if(!gdriveRequireConnection()) return;
+    if(!gdriveToken()){ gdriveSetMsg("Connect Google Drive first.", false); return; }
     gdriveBusy = true;
     gdriveSetMsg("Looking for your backup in Google Drive…", true);
+    gdriveEnsureToken().then(function(ok){
+      if(!ok){ gdriveBusy = false; gdriveSetMsg("Your Google Drive session has expired. Please reconnect.", false); return; }
+      gdriveRestoreFromDriveRun();
+    });
+  }
+  function gdriveRestoreFromDriveRun(){
     gdriveFindFile().then(function(file){
       if(!file || !file.id){
         var err = new Error("nofile");
@@ -7746,7 +7790,7 @@
     html += setRowHTML("help", SET_ICONS.help, "Help and Feedback", "");
     html += '<div class="set-row"><span class="set-ic">'+SET_ICONS.info+'</span>' +
       '<span class="set-texts"><span class="set-title">Version</span></span>' +
-      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.4</span></div>';
+      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.5</span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">Developed by Muhammad Imran Khan</span></span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">© 2026 Muhammad Imran Khan</span></span></div>';
     main.innerHTML = html;
