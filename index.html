@@ -5233,7 +5233,7 @@
   function downloadStyledPDF(model, heading, name, genStamp){
     scriptImagesReady().then(function(){
       downloadBlob(pdfFileName(heading), buildStyledPDF(model, heading, name, genStamp)).then(function(where){
-        if(where === "native") toast("PDF saved to Downloads ✓");
+        if(where === "native") toast("PDF saved to Downloads/My Debit Diary ✓");
         else if(where === "browser") toast("PDF downloaded ✓");
         else toast("Could not save the PDF. Please try again.");
       });
@@ -5490,7 +5490,7 @@
   function downloadChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets){
     scriptImagesReady().then(function(){
       downloadBlob(pdfFileName(heading), buildChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets)).then(function(where){
-        if(where === "native") toast("PDF saved to Downloads ✓");
+        if(where === "native") toast("PDF saved to Downloads/My Debit Diary ✓");
         else if(where === "browser") toast("PDF downloaded ✓");
         else toast("Could not save the PDF. Please try again.");
       });
@@ -7071,7 +7071,7 @@
   function doBackup(){
     var blob = new Blob([JSON.stringify(buildBackupData(), null, 2)], {type:"application/json"});
     downloadBlob("my-debit-diary-backup-" + todayKey() + ".json", blob).then(function(where){
-      if(where === "native") toast("Backup saved to Downloads ✓");
+      if(where === "native") toast("Backup saved to Downloads/My Debit Diary ✓");
       else if(where === "browser") toast("Backup downloaded ✓");
       else toast("Could not save the backup file. Please try again.");
     });
@@ -7690,7 +7690,7 @@
     html += setRowHTML("help", SET_ICONS.help, "Help and Feedback", "");
     html += '<div class="set-row"><span class="set-ic">'+SET_ICONS.info+'</span>' +
       '<span class="set-texts"><span class="set-title">Version</span></span>' +
-      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">3.0</span></div>';
+      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">3.1</span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">Developed by Muhammad Imran Khan</span></span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">© 2026 Muhammad Imran Khan</span></span></div>';
     main.innerHTML = html;
