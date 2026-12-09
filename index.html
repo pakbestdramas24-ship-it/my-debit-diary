@@ -3526,6 +3526,8 @@
     return '<svg class="donut-svg" viewBox="0 0 200 200" role="img" aria-label="Donut chart">' + parts + '</svg>';
   }
   function barChartSVG(){
+    var ctype = state.chartType || "expense";
+    var noTxt = "No " + (ctype === "income" ? "income" : "expense") + " entries ";
     var rangeOn = chartRangeOn();
     var yearMode = state.chartMode === "year";
     var acct = state.chartAccount;
@@ -3542,8 +3544,7 @@
         var list = entries.filter(function(e){ return e.date===key && acctLed(e); });
         var di = sumType(list,"income"), de = sumType(list,"expense");
         perDay.push({d:cur.getDate(), label:pad(cur.getDate())+" "+MONTHS_S[cur.getMonth()], inc:di, exp:de});
-        if(di > maxV) maxV = di;
-        if(de > maxV) maxV = de;
+        if(ctype === "income"){ if(di > maxV) maxV = di; } else if(de > maxV) maxV = de;
         cur.setDate(cur.getDate()+1);
         guard++;
       }
@@ -3554,8 +3555,7 @@
         var list3 = entries.filter(function(e){ return e.date.slice(0,7)===mk && acctLed(e); });
         var di3 = sumType(list3,"income"), de3 = sumType(list3,"expense");
         perDay.push({d:mm+1, label:MONTHS_S[mm], inc:di3, exp:de3});
-        if(di3 > maxV) maxV = di3;
-        if(de3 > maxV) maxV = de3;
+        if(ctype === "income"){ if(di3 > maxV) maxV = di3; } else if(de3 > maxV) maxV = de3;
       }
     } else {
       var parts = state.chartMonth.split("-");
@@ -3566,8 +3566,7 @@
         var list2 = entries.filter(function(e){ return e.date===key2 && acctLed(e); });
         var di2 = sumType(list2,"income"), de2 = sumType(list2,"expense");
         perDay.push({d:d, label:pad(d)+" "+MONTHS_S[m], inc:di2, exp:de2});
-        if(di2 > maxV) maxV = di2;
-        if(de2 > maxV) maxV = de2;
+        if(ctype === "income"){ if(di2 > maxV) maxV = di2; } else if(de2 > maxV) maxV = de2;
       }
     }
     var daysInMonth = perDay.length || 1;
@@ -3578,9 +3577,9 @@
       if(v >= 1000){ var k = v/1000; return (k % 1 === 0 ? k : k.toFixed(1)) + "K"; }
       return String(Math.round(v));
     }
-    var svg = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto" role="img" aria-label="Daily income and expense bar chart">';
+    var svg = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto" role="img" aria-label="Daily ' + (ctype === "income" ? "income" : "expense") + ' bar chart">';
     if(maxV <= 0){
-      svg += '<text x="'+(W/2)+'" y="150" fill="#a7b3aa" font-size="17" text-anchor="middle">'+(rangeOn ? "No entries in this date range" : (yearMode ? "No entries this year" : "No entries this month"))+'</text>';
+      svg += '<text x="'+(W/2)+'" y="150" fill="#a7b3aa" font-size="17" text-anchor="middle">'+noTxt+(rangeOn ? "in this date range" : (yearMode ? "this year" : "this month"))+'</text>';
     } else {
       var ticks = 5;
       for(var t=0; t<=ticks; t++){
@@ -3595,8 +3594,11 @@
       perDay.forEach(function(pd, i){
         var x = 70 + i * step + step/2;
         var ih = pd.inc / maxV * plotH, eh = pd.exp / maxV * plotH;
-        if(pd.inc > 0) svg += '<rect x="'+(x-bw-1)+'" y="'+(base-ih)+'" width="'+bw+'" height="'+ih+'" fill="#7ed491"/>';
-        if(pd.exp > 0) svg += '<rect x="'+(x+1)+'" y="'+(base-eh)+'" width="'+bw+'" height="'+eh+'" fill="#f2766d"/>';
+        if(ctype === "income"){
+          if(pd.inc > 0) svg += '<rect x="'+(x-bw/2)+'" y="'+(base-ih)+'" width="'+bw+'" height="'+ih+'" fill="#7ed491"/>';
+        } else {
+          if(pd.exp > 0) svg += '<rect x="'+(x-bw/2)+'" y="'+(base-eh)+'" width="'+bw+'" height="'+eh+'" fill="#f2766d"/>';
+        }
         if(i === 0 || ((rangeOn || yearMode) ? (i % labelEvery === 0) : (pd.d === 1 || pd.d % labelEvery === 0)))
           svg += '<text x="'+x+'" y="'+(base+24)+'" fill="#dfe7e0" font-size="13.5" text-anchor="middle">'+pd.label+'</text>';
       });
@@ -3719,12 +3721,13 @@
     }
     html += '</div>';
 
-    /* Bar chart — filtered by the Account dropdown at the top of this
-       screen and the top-bar active ledger (barChartSVG reads
-       chartLedgerSel()/state.chartAccount). */
+    /* Bar chart — follows the Income/Expense tab above (barChartSVG
+       reads state.chartType), and is filtered by the Account dropdown
+       at the top of this screen and the top-bar active ledger. */
     html += '<div class="chart-card">' + barChartSVG() +
-      '<div class="bar-legend"><span><span class="dot" style="background:#7ed491"></span>Income (Credit)</span>' +
-      '<span><span class="dot" style="background:#f2766d"></span>Expense (Debit)</span></div></div>';
+      '<div class="bar-legend">' + (type === "income"
+        ? '<span><span class="dot" style="background:#7ed491"></span>Income (Credit)</span>'
+        : '<span><span class="dot" style="background:#f2766d"></span>Expense (Debit)</span>') + '</div></div>';
 
     main.innerHTML = html;
     main.querySelectorAll("[data-cmode]").forEach(function(b){
@@ -7790,7 +7793,7 @@
     html += setRowHTML("help", SET_ICONS.help, "Help and Feedback", "");
     html += '<div class="set-row"><span class="set-ic">'+SET_ICONS.info+'</span>' +
       '<span class="set-texts"><span class="set-title">Version</span></span>' +
-      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.5</span></div>';
+      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.6</span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">Developed by Muhammad Imran Khan</span></span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">© 2026 Muhammad Imran Khan</span></span></div>';
     main.innerHTML = html;
