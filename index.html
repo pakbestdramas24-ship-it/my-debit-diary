@@ -3664,6 +3664,12 @@
       '<button data-ctype="income" class="'+(type==="income"?"sel":"")+'">Income (Credit)</button>' +
       '<button data-ctype="expense" class="'+(type==="expense"?"sel":"")+'">Expense (Debit)</button></div>';
     if(total <= 0){
+      /* No entries of this type: show the chart EMPTY (empty donut
+         ring, Rs0.00) instead of only a text line, so the Income
+         tab shows a chart just like the Expense tab does. */
+      html += '<div class="donut-row"><div class="donut-left"><div class="donut-total">'+esc(fmt(0))+'</div>' +
+        '<div class="donut-label">Total '+(type==="expense" ? "Expense<br>(Debit)" : "Income<br>(Credit)")+'</div></div>' +
+        donutSVG({}, [], 0) + '</div>';
       html += '<p class="empty-note">No '+(type==="expense"?"expense":"income")+' entries in this period.</p>';
     } else {
       html += '<div class="donut-row"><div class="donut-left"><div class="donut-total">'+esc(fmt(total))+'</div>' +
@@ -3692,11 +3698,21 @@
           '<span class="cat-nm">'+esc(c)+'</span><span class="cat-dot" style="background:'+bandCol+'"></span>' +
           '<span class="cat-pct">'+pct.toFixed(1)+'%</span><span class="cat-am">'+esc(fmtPlain(byCat[c]))+'</span></button>';
         if(state.chartExpandedCat === c){
-          var catList = list.filter(function(e){ return (e.category||"")===c; })
-            .sort(function(a,b){ return a.date < b.date ? 1 : -1; });
-          html += '<ul class="cat-entries">' + catList.map(function(e){
-            var dd = parseKey(e.date);
-            return '<li><span>'+esc(e.text)+' <span class="ce-sub">• '+DAYS_S[dd.getDay()]+', '+dd.getDate()+' '+MONTHS_S[dd.getMonth()]+' • '+esc(e.account||"Cash")+'</span></span><span>'+esc(fmtPlain(+e.amount))+'</span></li>';
+          /* Grouped by item name: the same item bought several
+             times (Potatoes, Tomatoes, Onion…) is shown ONCE with
+             its total, instead of one line per date. Date-wise
+             detail is already in the monthly PDF. Same for every
+             category, Income and Expense alike. */
+          var groups = {}, gOrder = [];
+          list.filter(function(e){ return (e.category||"")===c; }).forEach(function(e){
+            var k = String(e.text || "").trim().toLowerCase();
+            if(!groups[k]){ groups[k] = {name: String(e.text || "").trim(), total: 0, n: 0}; gOrder.push(k); }
+            groups[k].total += (+e.amount); groups[k].n += 1;
+          });
+          var grouped = gOrder.map(function(k){ return groups[k]; })
+            .sort(function(a,b){ return b.total - a.total; });
+          html += '<ul class="cat-entries">' + grouped.map(function(g){
+            return '<li><span>'+esc(g.name)+' <span class="ce-sub">• '+g.n+' '+(g.n === 1 ? "entry" : "entries")+'</span></span><span>'+esc(fmtPlain(g.total))+'</span></li>';
           }).join("") + '</ul>';
         }
       });
@@ -4684,12 +4700,34 @@
   }
 
   /* ---------- PDF export ---------- */
+  /* True inside the APK (either native bridge exists). The
+     fingerprint bridge (MDDNative) is attached only on API 28+;
+     the auth bridge (MDDAuth) is attached on every API level. */
+  function isMddApk(){
+    return (typeof window.MDDNative !== "undefined" && !!window.MDDNative) ||
+      (typeof window.MDDAuth !== "undefined" && !!window.MDDAuth);
+  }
   function downloadBlob(name, blob){
+    /* APK: a programmatic <a download> click does nothing in the
+       WebView (no DownloadListener), so the toast lied and no file
+       was made. Share the file through the Android share sheet
+       instead — the user can save it to Downloads or Drive. Browsers
+       keep the direct download. Returns true when shared. */
+    var file = null;
+    try{ file = new File([blob], name, {type: blob.type || "application/octet-stream"}); }catch(e){ file = null; }
+    if(file && isMddApk() &&
+       navigator.canShare && navigator.canShare({files: [file]})){
+      try{
+        navigator.share({files: [file], title: "My Debit Diary"}).catch(function(){});
+        return true;
+      }catch(e){}
+    }
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
     a.href = url; a.download = name;
     document.body.appendChild(a); a.click();
     setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 400);
+    return false;
   }
   function pdfEscapeText(s){ return String(s).replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)"); }
   function winAnsiBytes(str){
@@ -5209,8 +5247,8 @@
   }
   function downloadStyledPDF(model, heading, name, genStamp){
     scriptImagesReady().then(function(){
-      downloadBlob(pdfFileName(heading), buildStyledPDF(model, heading, name, genStamp));
-      toast("PDF downloaded ✓");
+      var shared = downloadBlob(pdfFileName(heading), buildStyledPDF(model, heading, name, genStamp));
+      toast(shared ? "PDF shared ✓" : "PDF downloaded ✓");
     });
   }
   function shareStyledPDF(model, heading, name, genStamp){
@@ -5463,8 +5501,8 @@
   }
   function downloadChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets){
     scriptImagesReady().then(function(){
-      downloadBlob(pdfFileName(heading), buildChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets));
-      toast("PDF downloaded ✓");
+      var shared = downloadBlob(pdfFileName(heading), buildChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets));
+      toast(shared ? "PDF shared ✓" : "PDF downloaded ✓");
     });
   }
   function shareChartPDF(from, to, heading, name, genStamp, filter, person, account, monthlyBuckets){
@@ -7041,8 +7079,8 @@
   }
   function doBackup(){
     var blob = new Blob([JSON.stringify(buildBackupData(), null, 2)], {type:"application/json"});
-    downloadBlob("my-debit-diary-backup-" + todayKey() + ".json", blob);
-    toast("Backup downloaded ✓");
+    var shared = downloadBlob("my-debit-diary-backup-" + todayKey() + ".json", blob);
+    toast(shared ? "Backup shared ✓" : "Backup downloaded ✓");
   }
   document.getElementById("doBackupBtn").addEventListener("click", doBackup);
   document.getElementById("doRestoreBtn").addEventListener("click", function(){
@@ -7278,7 +7316,76 @@
       return false;
     }
   }
+  /* ---------- Google Drive sign-in inside the APK ----------
+     Google blocks OAuth sign-in inside a WebView ("Access blocked:
+     Authorization Error") and a Web client cannot use a file://
+     origin, so "Connect Google Drive" cannot work inside the APK
+     the way it works in a browser. In the APK the sign-in runs in
+     the phone's real browser through the native bridge, using the
+     Authorization Code + PKCE flow with a "Desktop app" OAuth
+     client (no client secret in the app) and a custom-scheme
+     redirect back into the app. The Desktop client ID lives in
+     GOOGLE_DRIVE_NATIVE_CLIENT_ID; until it is set, the APK shows
+     what is needed instead of failing silently. */
+  var GOOGLE_DRIVE_NATIVE_CLIENT_ID = "";
+  var GDRIVE_NATIVE_REDIRECT = "com.mydebitdiary.app:/oauth2callback";
+  var gdrivePkceVerifier = "";
+  function gdriveB64Url(bytes){
+    var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    var s = "", i;
+    for(i=0;i<bytes.length;i+=3){
+      var b1 = bytes[i], b2 = (i+1<bytes.length)?bytes[i+1]:0, b3 = (i+2<bytes.length)?bytes[i+2]:0;
+      s += chars[b1>>2] + chars[((b1&3)<<4)|(b2>>4)] + (i+1<bytes.length ? chars[((b2&15)<<2)|(b3>>6)] : "") + (i+2<bytes.length ? chars[b3&63] : "");
+    }
+    return s;
+  }
+  function gdriveStartNative(){
+    if(!GOOGLE_DRIVE_NATIVE_CLIENT_ID){
+      gdriveSetMsg("Google blocks sign-in inside the app. A one-time setup is needed — ask Gulshareen to add the Desktop OAuth client ID.", false);
+      return;
+    }
+    if(typeof window.MDDAuth === "undefined" || !window.MDDAuth || !window.MDDAuth.openAuth){
+      gdriveSetMsg("Google Drive sign-in is not available in this view.", false);
+      return;
+    }
+    var rnd = new Uint8Array(32), i;
+    try{ crypto.getRandomValues(rnd); }catch(e){ for(i=0;i<32;i++) rnd[i] = Math.floor(Math.random()*256); }
+    gdrivePkceVerifier = gdriveB64Url(rnd);
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(gdrivePkceVerifier)).then(function(buf){
+      var challenge = gdriveB64Url(new Uint8Array(buf));
+      var url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=" + encodeURIComponent(GOOGLE_DRIVE_NATIVE_CLIENT_ID) +
+        "&redirect_uri=" + encodeURIComponent(GDRIVE_NATIVE_REDIRECT) +
+        "&response_type=code&scope=" + encodeURIComponent(GDRIVE_SCOPE) +
+        "&code_challenge=" + challenge + "&code_challenge_method=S256&access_type=offline&prompt=consent";
+      try{ window.MDDAuth.openAuth(url); }
+      catch(e){ gdriveSetMsg("Could not open Google sign-in. Please try again.", false); }
+    }, function(){ gdriveSetMsg("Could not start Google sign-in. Please try again.", false); });
+  }
+  /* Called by the APK (MainActivity.onNewIntent) with the auth code
+     the browser returned to the app's custom-scheme redirect. */
+  window.__mddDriveCode = function(code){
+    if(!code || !gdrivePkceVerifier){ gdriveSetMsg("Google sign-in failed. Please try again.", false); return; }
+    var body = "client_id=" + encodeURIComponent(GOOGLE_DRIVE_NATIVE_CLIENT_ID) +
+      "&code=" + encodeURIComponent(code) +
+      "&code_verifier=" + encodeURIComponent(gdrivePkceVerifier) +
+      "&grant_type=authorization_code&redirect_uri=" + encodeURIComponent(GDRIVE_NATIVE_REDIRECT);
+    fetch("https://oauth2.googleapis.com/token", {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body: body})
+      .then(function(r){ return r.json(); })
+      .then(function(resp){
+        if(!resp || resp.error || !resp.access_token){ gdriveSetMsg("Google sign-in failed. Please try again.", false); return; }
+        var secs = parseInt(resp.expires_in, 10);
+        if(isNaN(secs) || secs <= 0) secs = 3600;
+        lsSet(LS_GDRIVE_TOKEN, resp.access_token);
+        lsSet(LS_GDRIVE_EXPIRY, String(Date.now() + Math.max(60, secs - 60) * 1000));
+        gdrivePkceVerifier = "";
+        gdriveSetMsg("Connected to Google Drive ✓", true);
+        gdriveFetchEmail(true);
+      }, function(){ gdriveSetMsg("Google sign-in failed. Please try again.", false); });
+  };
   function gdriveConnect(){
+    /* In the APK, Google sign-in must run in the real browser (see
+       the native flow above) — the WebView is blocked by Google. */
+    if(isMddApk()){ gdriveStartNative(); return; }
     if(!gdriveConfigured()){
       gdriveSetMsg("Google Drive is not set up yet — a Google Client ID needs to be added first.", false);
       return;
@@ -7502,8 +7609,8 @@
       ].map(csvCell).join(","));
     });
     var blob = new Blob(["\ufeff" + lines.join("\r\n")], {type:"text/csv;charset=utf-8"});
-    downloadBlob("my-debit-diary-entries.csv", blob);
-    toast("Excel (CSV) file downloaded ✓");
+    var shared = downloadBlob("my-debit-diary-entries.csv", blob);
+    toast(shared ? "Excel (CSV) file shared ✓" : "Excel (CSV) file downloaded ✓");
   }
 
   /* ---------- export all entries as PDF ---------- */
@@ -7555,8 +7662,8 @@
       lines.push("Balance: " + fmt(running));
     });
     if(!anySection){ lines.push(""); lines.push("No entries yet."); }
-    downloadBlob("my-debit-diary-entries.pdf", makePDF(lines));
-    toast("PDF file downloaded ✓");
+    var shared = downloadBlob("my-debit-diary-entries.pdf", makePDF(lines));
+    toast(shared ? "PDF file shared ✓" : "PDF file downloaded ✓");
   }
 
   /* ---------- Settings pages ---------- */
@@ -7639,7 +7746,7 @@
     html += setRowHTML("help", SET_ICONS.help, "Help and Feedback", "");
     html += '<div class="set-row"><span class="set-ic">'+SET_ICONS.info+'</span>' +
       '<span class="set-texts"><span class="set-title">Version</span></span>' +
-      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.3</span></div>';
+      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.4</span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">Developed by Muhammad Imran Khan</span></span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">© 2026 Muhammad Imran Khan</span></span></div>';
     main.innerHTML = html;
@@ -7834,7 +7941,7 @@
     html += '<h3 class="help-h">App lock</h3>' +
       '<p class="help-p">In Settings, turn on App lock and set a 4-digit PIN and a security question. The app will ask for the PIN every time it opens. If you forget the PIN, tap "Forgot PIN" on the lock screen, answer your security question, and set a new PIN — your data stays.</p>';
     html += '<h3 class="help-h">Feedback</h3>' +
-      '<p class="help-p">If something does not work as expected, note down what you tapped and what happened, and share it with the person who gave you this app so it can be fixed.</p>';
+      '<p class="help-p">If something does not work as expected, note down what you tapped and what happened, and share it with the person who gave you this app so it can be fixed. Once this app is on the Play Store, you can also leave a rating and a review on its Play Store page — the developer reads every review and can reply to it.</p>';
     main.innerHTML = html;
   }
 
@@ -8363,14 +8470,14 @@
     "Account added ✓": "اکاؤنٹ شامل ہو گیا ✓", "Account deleted": "اکاؤنٹ حذف ہو گیا",
     "App lock is off": "ایپ لاک آف ہے", "App lock is on ✓": "ایپ لاک آن ہے ✓",
     "App lock removed": "ایپ لاک ہٹا دیا گیا",
-    "Backup downloaded ✓": "بیک اپ ڈاؤن لوڈ ہو گیا ✓", "Backup restored ✓": "بیک اپ بحال ہو گیا ✓",
+    "Backup downloaded ✓": "بیک اپ ڈاؤن لوڈ ہو گیا ✓", "Backup shared ✓": "بیک اپ شیئر ہو گیا ✓", "Backup restored ✓": "بیک اپ بحال ہو گیا ✓",
     "Category added ✓": "زمرہ شامل ہو گیا ✓", "Category deleted": "زمرہ حذف ہو گیا",
     "Entries deleted": "اندراجات حذف ہو گئے", "Entry deleted": "اندراج حذف ہو گیا",
     "Entry updated ✓": "اندراج اپ ڈیٹ ہو گیا ✓",
-    "Excel (CSV) file downloaded ✓": "Excel (CSV) فائل ڈاؤن لوڈ ہو گئی ✓",
+    "Excel (CSV) file downloaded ✓": "Excel (CSV) فائل ڈاؤن لوڈ ہو گئی ✓", "Excel (CSV) file shared ✓": "Excel (CSV) فائل شیئر ہو گئی ✓",
     "Note added ✓": "نوٹ شامل ہو گیا ✓", "Note deleted": "نوٹ حذف ہو گیا",
     "Note updated ✓": "نوٹ اپ ڈیٹ ہو گیا ✓",
-    "PDF downloaded ✓": "PDF ڈاؤن لوڈ ہو گئی ✓", "PDF file downloaded ✓": "PDF فائل ڈاؤن لوڈ ہو گئی ✓",
+    "PDF downloaded ✓": "PDF ڈاؤن لوڈ ہو گئی ✓", "PDF shared ✓": "PDF شیئر ہو گئی ✓", "PDF file downloaded ✓": "PDF فائل ڈاؤن لوڈ ہو گئی ✓", "PDF file shared ✓": "PDF فائل شیئر ہو گئی ✓",
     "Person added ✓": "شخص شامل ہو گیا ✓", "Photo saved ✓": "تصویر محفوظ ہو گئی ✓",
     "Saved ✓": "محفوظ ہو گیا ✓",
     "Sharing is not available here — tap Download instead": "یہاں شیئرنگ دستیاب نہیں — اس کے بجائے ڈاؤن لوڈ پر ٹیپ کریں",
