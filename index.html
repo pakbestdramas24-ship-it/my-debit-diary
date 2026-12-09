@@ -4743,49 +4743,6 @@
     }
     return out;
   }
-  function makePDF(lines){
-    var perPage = 46, chunks = [];
-    for(var i=0;i<lines.length;i+=perPage) chunks.push(lines.slice(i, i+perPage));
-    if(!chunks.length) chunks.push([""]);
-    var pageCount = chunks.length;
-    var bytes = [], offsets = {};
-    function pushStr(s){ var b = winAnsiBytes(s); for(var j=0;j<b.length;j++) bytes.push(b[j]); }
-    function beginObj(n){ offsets[n] = bytes.length; pushStr(n + " 0 obj\n"); }
-    pushStr("%PDF-1.4\n");
-    beginObj(1); pushStr("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-    var kids = [];
-    for(var p=0;p<pageCount;p++) kids.push((4 + p*2) + " 0 R");
-    beginObj(2); pushStr("<< /Type /Pages /Kids [" + kids.join(" ") + "] /Count " + pageCount + " >>\nendobj\n");
-    beginObj(3); pushStr("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n");
-    for(var q=0;q<pageCount;q++){
-      var pageObj = 4 + q*2, contentObj = pageObj + 1;
-      beginObj(pageObj);
-      pushStr("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents " + contentObj + " 0 R >>\nendobj\n");
-      var stream = "BT /F1 9 Tf 15 TL 42 806 Td\n";
-      chunks[q].forEach(function(line, idx){
-        if(idx > 0) stream += "T*\n";
-        stream += "(" + pdfEscapeText(line) + ") Tj\n";
-      });
-      stream += "ET";
-      var streamBytes = winAnsiBytes(stream);
-      beginObj(contentObj);
-      pushStr("<< /Length " + streamBytes.length + " >>\nstream\n");
-      for(var s2=0;s2<streamBytes.length;s2++) bytes.push(streamBytes[s2]);
-      pushStr("\nendstream\nendobj\n");
-    }
-    var totalObjs = 3 + pageCount*2;
-    var xrefPos = bytes.length;
-    pushStr("xref\n0 " + (totalObjs+1) + "\n0000000000 65535 f \n");
-    for(var o=1;o<=totalObjs;o++){
-      var off = String(offsets[o] || 0);
-      while(off.length < 10) off = "0" + off;
-      pushStr(off + " 00000 n \n");
-    }
-    pushStr("trailer\n<< /Size " + (totalObjs+1) + " /Root 1 0 R >>\nstartxref\n" + xrefPos + "\n%%EOF");
-    return new Blob([new Uint8Array(bytes)], {type:"application/pdf"});
-  }
-  function padR(s, n){ s = String(s); while(s.length < n) s += " "; return s.slice(0, n); }
-  function padL(s, n){ s = String(s); while(s.length < n) s = " " + s; return s.length > n ? s.slice(s.length - n) : s; }
   /* ---------- legacy script name image for downloaded PDFs ----------
      An older overall report showed its name in the Dancing Script
      webfont, but the hand-built PDFs only carry Helvetica — so the
@@ -7340,7 +7297,7 @@
      GOOGLE_DRIVE_NATIVE_CLIENT_ID; until it is set, the APK shows
      what is needed instead of failing silently. */
   var GOOGLE_DRIVE_NATIVE_CLIENT_ID = "669812956090-3fepuim6271kbbjrrbp9dnl17bt7n462.apps.googleusercontent.com";
-  var GDRIVE_NATIVE_REDIRECT = "com.mydebitdiary.app:/oauth2callback";
+  var GDRIVE_NATIVE_REDIRECT = "com.mydebitdiary.app:/oauth2redirect";
   var gdrivePkceVerifier = "";
   function gdriveB64Url(bytes){
     var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -7639,79 +7596,6 @@
     if(r) r.addEventListener("click", gdriveRestoreFromDrive);
   }
 
-  /* ---------- export as Excel (CSV) ---------- */
-  function csvCell(v){
-    var s = String(v == null ? "" : v);
-    return '"' + s.replace(/"/g, '""') + '"';
-  }
-  function exportCSV(){
-    var list = entries.slice().sort(function(a,b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
-    var lines = ["Date,Text,Type,Debit,Credit,Category,Account,Ledger,Remarks"];
-    list.forEach(function(e){
-      lines.push([
-        e.date, e.text, e.type === "income" ? "Income (Credit)" : "Expense (Debit)",
-        e.type === "expense" ? (+e.amount).toFixed(2) : "",
-        e.type === "income" ? (+e.amount).toFixed(2) : "",
-        e.category || "", e.account || "Cash", e.ledger || "", e.remarks || ""
-      ].map(csvCell).join(","));
-    });
-    var blob = new Blob(["\ufeff" + lines.join("\r\n")], {type:"text/csv;charset=utf-8"});
-    var shared = downloadBlob("my-debit-diary-entries.csv", blob);
-    toast(shared ? "Excel (CSV) file shared ✓" : "Excel (CSV) file downloaded ✓");
-  }
-
-  /* ---------- export all entries as PDF ---------- */
-  function exportAllPDF(){
-    /* Grouped by person: each person's entries form their own
-       section, starting from that person's own opening balance with
-       their own running balance (C/F + Income − Expense) — ledgers
-       are never blended into one running balance. */
-    var lines = [];
-    lines.push("My Debit Diary");
-    if(profileName) lines.push(profileName);
-    lines.push("All entries - Amounts in " + currency);
-    var names = ledgerNames.slice();
-    entries.forEach(function(e){
-      var ln = e.ledger || "";
-      if(names.indexOf(ln) === -1) names.push(ln);
-    });
-    var anySection = false;
-    names.forEach(function(name){
-      var list = entries.filter(function(e){ return (e.ledger || "") === name; })
-        .sort(function(a,b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : ((a.createdAt || 0) - (b.createdAt || 0))); });
-      if(!list.length && !name) return;
-      anySection = true;
-      var totIn = sumType(list,"income"), totOut = sumType(list,"expense");
-      var running = name ? personOpening(name) : opening;
-      lines.push("");
-      if(name) lines.push(name);
-      lines.push(padR("Date", 13) + padR("Entry", 26) + padL("Debit", 13) + padL("Credit", 13) + padL("Balance", 14));
-      lines.push("-------------------------------------------------------------------------------");
-      lines.push(padR("", 13) + padR("C/F", 26) + padL("", 13) + padL("", 13) + padL(fmtPlain(running), 14));
-      list.forEach(function(e){
-        running += signed(e);
-        var dd = parseKey(e.date);
-        lines.push(
-          padR(pad(dd.getDate()) + " " + MONTHS_S[dd.getMonth()] + " " + dd.getFullYear(), 13) +
-          padR(e.text, 26) +
-          padL(e.type==="expense" ? fmtPlain(+e.amount) : "-", 13) +
-          padL(e.type==="income" ? fmtPlain(+e.amount) : "-", 13) +
-          padL(fmtPlain(running), 14)
-        );
-        var sub = (e.category || "") + (e.category ? " - " : "") + (e.account || "Cash");
-        if(sub) lines.push(padR("", 13) + String(sub).slice(0, 66));
-        if(e.remarks) lines.push(padR("", 13) + ("Note: " + e.remarks).slice(0, 66));
-      });
-      if(!list.length) lines.push("No entries yet.");
-      lines.push("-------------------------------------------------------------------------------");
-      lines.push("Total Income (Credit): " + fmt(totIn));
-      lines.push("Total Expense (Debit): " + fmt(totOut));
-      lines.push("Balance: " + fmt(running));
-    });
-    if(!anySection){ lines.push(""); lines.push("No entries yet."); }
-    var shared = downloadBlob("my-debit-diary-entries.pdf", makePDF(lines));
-    toast(shared ? "PDF file shared ✓" : "PDF file downloaded ✓");
-  }
 
   /* ---------- Settings pages ---------- */
   var SET_ICONS = {
@@ -7793,7 +7677,7 @@
     html += setRowHTML("help", SET_ICONS.help, "Help and Feedback", "");
     html += '<div class="set-row"><span class="set-ic">'+SET_ICONS.info+'</span>' +
       '<span class="set-texts"><span class="set-title">Version</span></span>' +
-      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.7</span></div>';
+      '<span class="set-sub" style="margin-top:0;font-size:16px;font-weight:600">2.8</span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">Developed by Muhammad Imran Khan</span></span></div>';
     html += '<div class="set-row" style="min-height:0;padding:10px 4px"><span class="set-texts"><span class="set-title">© 2026 Muhammad Imran Khan</span></span></div>';
     main.innerHTML = html;
@@ -7859,10 +7743,8 @@
     var html = setHeadHTML("Backup and export");
     html += '<div class="stack-actions" style="margin-top:2px">' +
       '<button class="btn btn-primary" id="setBackupBtn">Backup — Download File</button>' +
-      '<button class="btn btn-ghost" id="setRestoreBtn">Restore — Choose Backup File</button>' +
-      '<button class="btn btn-ghost" id="setExcelBtn">Export as Excel (CSV)</button>' +
-      '<button class="btn btn-ghost" id="setPdfBtn">Export as PDF</button></div>';
-    html += '<p class="hint" style="padding:14px 4px 0">Backup saves everything — entries, people and their photos, notes and settings — into one file you can keep safe. Restore replaces the current data with the data from a backup file. Export as Excel downloads all entries as a CSV file that opens in Excel. Export as PDF downloads all entries as a PDF file, in the same style as the Report.</p>';
+      '<button class="btn btn-ghost" id="setRestoreBtn">Restore — Choose Backup File</button></div>';
+    html += '<p class="hint" style="padding:14px 4px 0">Backup saves everything — entries, people and their photos, notes and settings — into one file you can keep safe. Restore replaces the current data with the data from a backup file.</p>';
     html += gdriveSectionHTML();
     main.innerHTML = html;
     bindGdriveSection();
@@ -7871,8 +7753,6 @@
       restoreInput.value = "";
       restoreInput.click();
     });
-    document.getElementById("setExcelBtn").addEventListener("click", exportCSV);
-    document.getElementById("setPdfBtn").addEventListener("click", exportAllPDF);
   }
   function renderSetData(){
     var html = setHeadHTML("Data Management");
@@ -7984,7 +7864,7 @@
     html += '<h3 class="help-h">Charts and PDF report</h3>' +
       '<p class="help-p">Tap the pie-chart icon in the top bar to see Charts. On the Monthly, Yearly and Charts views, the PDF button opens the Report, which you can download as a PDF for any period.</p>';
     html += '<h3 class="help-h">Backup and restore</h3>' +
-      '<p class="help-p">Your data is saved in this browser on this device. Open Backup from the ⋮ menu (or Settings → Backup and export) to download a backup file. Keep it safe — Restore brings all your data back from that file on any device. Export as Excel downloads all entries as a CSV file.</p>';
+      '<p class="help-p">Your data is saved in this browser on this device. Open Backup from the ⋮ menu (or Settings → Backup and export) to download a backup file. Keep it safe — Restore brings all your data back from that file on any device.</p>';
     html += '<h3 class="help-h">App lock</h3>' +
       '<p class="help-p">In Settings, turn on App lock and set a 4-digit PIN and a security question. The app will ask for the PIN every time it opens. If you forget the PIN, tap "Forgot PIN" on the lock screen, answer your security question, and set a new PIN — your data stays.</p>';
     html += '<h3 class="help-h">Feedback</h3>' +
@@ -8474,10 +8354,8 @@
     "Restore from Google Drive failed. Please try again.": "گوگل ڈرائیو سے بحالی ناکام ہو گئی۔ براہ کرم دوبارہ کوشش کریں۔",
     "Drive backup saves the same backup as “Backup — Download File” into your own Google Drive as “My Debit Diary Backup.json”, updating the same file each time. The app can only see the backup files it creates.": "ڈرائیو بیک اپ وہی بیک اپ آپ کی اپنی گوگل ڈرائیو میں ”My Debit Diary Backup.json“ کے نام سے محفوظ کرتا ہے جو ”بیک اپ — فائل ڈاؤن لوڈ کریں“ بناتا ہے، اور ہر بار اسی فائل کو اپ ڈیٹ کرتا ہے۔ ایپ صرف وہی بیک اپ فائلیں دیکھ سکتی ہے جو وہ خود بناتی ہے۔",
     "Restore — Choose Backup File": "بحال کریں — بیک اپ فائل منتخب کریں",
-    "Export as Excel (CSV)": "Excel (CSV) میں ایکسپورٹ کریں",
-    "Export as PDF": "PDF میں ایکسپورٹ کریں",
     "Backup & Restore": "بیک اپ اور بحالی", "Restore": "بحال کریں",
-    "Backup saves everything — entries, people and their photos, notes and settings — into one file you can keep safe. Restore replaces the current data with the data from a backup file. Export as Excel downloads all entries as a CSV file that opens in Excel. Export as PDF downloads all entries as a PDF file, in the same style as the Report.": "بیک اپ سب کچھ — اندراجات، لوگ اور ان کی تصاویر، نوٹس اور ترتیبات — ایک فائل میں محفوظ کرتا ہے جسے آپ سنبھال کر رکھ سکتے ہیں۔ بحالی موجودہ ڈیٹا کو بیک اپ فائل کے ڈیٹا سے بدل دیتی ہے۔ Excel میں ایکسپورٹ تمام اندراجات کو CSV فائل میں ڈاؤن لوڈ کرتا ہے جو Excel میں کھلتی ہے۔ PDF میں ایکسپورٹ تمام اندراجات کو رپورٹ جیسی PDF فائل میں ڈاؤن لوڈ کرتا ہے۔",
+    "Backup saves everything — entries, people and their photos, notes and settings — into one file you can keep safe. Restore replaces the current data with the data from a backup file.": "بیک اپ سب کچھ — اندراجات، لوگ اور ان کی تصاویر، نوٹس اور ترتیبات — ایک فائل میں محفوظ کرتا ہے جسے آپ سنبھال کر رکھ سکتے ہیں۔ بحالی موجودہ ڈیٹا کو بیک اپ فائل کے ڈیٹا سے بدل دیتی ہے۔",
     "Backup saves everything — entries, people and their photos, notes and settings (your name and opening balance) — into one file you can keep safe. Restore brings all of it back from a backup file.": "بیک اپ سب کچھ — اندراجات، لوگ اور ان کی تصاویر، نوٹس اور ترتیبات (آپ کا نام اور ابتدائی بیلنس) — ایک فائل میں محفوظ کرتا ہے جسے آپ سنبھال کر رکھ سکتے ہیں۔ بحالی یہ سب بیک اپ فائل سے واپس لے آتی ہے۔",
     "Set App Lock PIN": "ایپ لاک PIN مقرر کریں",
     "New 4-digit PIN": "نیا 4 ہندسوں کا PIN", "Enter the PIN again": "PIN دوبارہ لکھیں",
@@ -8543,7 +8421,7 @@
     "On the Ledger tab, tap + Add person to create a ledger for a person. Money you give them is an Expense (Debit) and money you receive back is an Income (Credit); their balance shows what they still owe. Tap a person to open their ledger on its own screen — their balance, C/F and entries are shown there. Tap their photo circle to add or change their photo, or to change their icon.": "کھاتہ ٹیب پر، کسی شخص کا کھاتہ بنانے کے لیے + شخص شامل کریں پر ٹیپ کریں۔ جو رقم آپ انہیں دیتے ہیں وہ خرچ (ڈیبٹ) ہے اور جو رقم واپس ملتی ہے وہ آمدنی (کریڈٹ)؛ ان کا بیلنس دکھاتا ہے کہ انہوں نے ابھی کتنی رقم دینی ہے۔ کسی شخص پر ٹیپ کریں تو ان کا کھاتہ الگ اسکرین پر کھل جائے گا — وہاں ان کا بیلنس، C/F اور اندراجات دکھتے ہیں۔ ان کی تصویر کے دائرے پر ٹیپ کر کے تصویر لگائیں یا بدلیں، یا آئیکن بدلیں۔",
     "Tap the pencil tab to write notes for any day. Notes are kept month by month.": "کسی بھی دن کے نوٹس لکھنے کے لیے پینسل ٹیب پر ٹیپ کریں۔ نوٹس مہینہ بہ مہینہ رکھے جاتے ہیں۔",
     "Tap the pie-chart icon in the top bar to see Charts. On the Monthly, Yearly and Charts views, the PDF button opens the Report, which you can download as a PDF for any period.": "چارٹس دیکھنے کے لیے اوپر والی پٹی میں پائی چارٹ آئیکن پر ٹیپ کریں۔ ماہانہ، سالانہ اور چارٹس منظر پر PDF بٹن رپورٹ کھولتا ہے، جسے آپ کسی بھی مدت کے لیے PDF میں ڈاؤن لوڈ کر سکتے ہیں۔",
-    "Your data is saved in this browser on this device. Open Backup from the ⋮ menu (or Settings → Backup and export) to download a backup file. Keep it safe — Restore brings all your data back from that file on any device. Export as Excel downloads all entries as a CSV file.": "آپ کا ڈیٹا اس ڈیوائس پر اسی براؤزر میں محفوظ ہوتا ہے۔ بیک اپ فائل ڈاؤن لوڈ کرنے کے لیے ⋮ مینیو (یا ترتیبات → بیک اپ اور ایکسپورٹ) سے بیک اپ کھولیں۔ اسے سنبھال کر رکھیں — بحالی اس فائل سے آپ کا تمام ڈیٹا کسی بھی ڈیوائس پر واپس لے آتی ہے۔ Excel میں ایکسپورٹ تمام اندراجات کو CSV فائل میں ڈاؤن لوڈ کرتا ہے۔",
+    "Your data is saved in this browser on this device. Open Backup from the ⋮ menu (or Settings → Backup and export) to download a backup file. Keep it safe — Restore brings all your data back from that file on any device.": "آپ کا ڈیٹا اس ڈیوائس پر اسی براؤزر میں محفوظ ہوتا ہے۔ بیک اپ فائل ڈاؤن لوڈ کرنے کے لیے ⋮ مینیو (یا ترتیبات → بیک اپ اور ایکسپورٹ) سے بیک اپ کھولیں۔ اسے سنبھال کر رکھیں — بحالی اس فائل سے آپ کا تمام ڈیٹا کسی بھی ڈیوائس پر واپس لے آتی ہے۔",
     'In Settings, turn on App lock and set a 4-digit PIN and a security question. The app will ask for the PIN every time it opens. If you forget the PIN, tap "Forgot PIN" on the lock screen, answer your security question, and set a new PIN — your data stays.': "ترتیبات میں ایپ لاک آن کریں اور 4 ہندسوں کا PIN اور ایک حفاظتی سوال مقرر کریں۔ ایپ ہر بار کھلنے پر PIN مانگے گی۔ اگر آپ PIN بھول جائیں تو لاک اسکرین پر 'PIN بھول گئے؟' پر ٹیپ کریں، اپنے حفاظتی سوال کا جواب دیں اور نیا PIN مقرر کریں — آپ کا ڈیٹا ویسے ہی رہے گا۔",
     "If something does not work as expected, note down what you tapped and what happened, and share it with the person who gave you this app so it can be fixed.": "اگر کوئی چیز توقع کے مطابق کام نہ کرے تو لکھ لیں کہ آپ نے کس چیز پر ٹیپ کیا اور کیا ہوا، اور جس شخص نے آپ کو یہ ایپ دی ہے اسے بتا دیں تاکہ اسے ٹھیک کیا جا سکے۔"
   };
